@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RUANGTULIS — Jurnal Digital &amp; Arsip Publikasi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+</head>
+<body>
+  <div id="readProgress" class="sx-progress"></div>
+
+  <!-- HEADER NAVIGASI -->
+  <header class="sx-header" id="mainHeader">
+    <div class="sx-container sx-header-inner">
+      <div class="sx-header-left">
+        <a href="#" class="sx-logo" id="btnHomeLogo">RUANGTULIS</a>
+        <nav class="sx-nav" id="categoryNav">
+          <button type="button" class="sx-nav-link active" data-category="SEMUA">SEMUA</button>
+          <button type="button" class="sx-nav-link" data-category="RISET">RISET</button>
+          <button type="button" class="sx-nav-link" data-category="TEKNOLOGI">TEKNOLOGI</button>
+          <button type="button" class="sx-nav-link" data-category="LITERASI">LITERASI</button>
+          <button type="button" class="sx-nav-link" data-category="OPINI">OPINI</button>
+        </nav>
+      </div>
+
+      <div class="sx-header-right">
+        <button type="button" class="sx-cmd-trigger" id="btnOpenCmd" title="Buka Command Palette (Ctrl+K)">
+          <span>CARI / PERINTAH</span>
+          <kbd>CTRL+K</kbd>
+        </button>
+        <button type="button" class="sx-text-btn" id="btnOpenGithubModal">
+          <span class="sx-dot" id="ghStatusDot"></span>
+          GITHUB SYNC
+        </button>
+        <button type="button" class="sx-text-btn" id="btnThemeToggle" title="Ubah Kontras Layar">LIGHT/DARK</button>
+        <button type="button" class="sx-btn sx-btn-primary" id="btnNewArticle">
+          <span>+ MISSION CONTROL</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Strip Navigasi Mobile -->
+    <div class="sx-mobile-strip">
+      <div class="sx-container sx-mobile-strip-inner" id="mobileCategoryNav">
+        <button type="button" class="sx-nav-link active" data-category="SEMUA">SEMUA</button>
+        <button type="button" class="sx-nav-link" data-category="RISET">RISET</button>
+        <button type="button" class="sx-nav-link" data-category="TEKNOLOGI">TEKNOLOGI</button>
+        <button type="button" class="sx-nav-link" data-category="LITERASI">LITERASI</button>
+        <button type="button" class="sx-nav-link" data-category="OPINI">OPINI</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: BERANDA PUBLIKASI -->
+  <main id="viewHome" class="sx-main">
+    <section id="featuredSection"></section>
+
+    <!-- Panel Telemetri Publikasi -->
+    <section class="sx-telemetry-strip">
+      <div class="sx-container sx-telemetry-grid">
+        <div class="sx-tele-item">
+          <span class="sx-tele-label">TOTAL LOG TERBIT</span>
+          <span class="sx-tele-val" id="statLogs">00</span>
+        </div>
+        <div class="sx-tele-item">
+          <span class="sx-tele-label">AKUMULASI KATA</span>
+          <span class="sx-tele-val" id="statWords">0</span>
+        </div>
+        <div class="sx-tele-item">
+          <span class="sx-tele-label">ESTIMASI DURASI BACA</span>
+          <span class="sx-tele-val" id="statMinutes">0 MNT</span>
+        </div>
+        <div class="sx-tele-item">
+          <span class="sx-tele-label">SUMBER REPOSITORI</span>
+          <span class="sx-tele-val" id="statSource">LOCAL / REPO</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Indeks Arsip & Filter -->
+    <section class="sx-container sx-index-section">
+      <div class="sx-index-bar">
+        <div class="sx-index-title-group">
+          <span class="sx-mono-tag" id="feedKicker">ARSIP PUBLIKASI // 2026</span>
+          <h2 class="sx-section-heading" id="feedHeading">LOG ARTIKEL TERBARU</h2>
+        </div>
+
+        <div class="sx-index-controls">
+          <input type="text" id="searchInput" class="sx-input-inline" placeholder="FILTER JUDUL / TAG / PENULIS..." />
+          <div class="sx-status-tabs">
+            <button type="button" class="sx-tab active" data-status="published">TERBIT</button>
+            <button type="button" class="sx-tab" data-status="draft">DRAF</button>
+            <button type="button" class="sx-tab" data-status="all">SEMUA</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="activeTagBar" class="sx-active-tag-bar hidden">
+        <span>FILTER TAG AKTIF: <strong id="activeTagName"></strong></span>
+        <button type="button" class="sx-text-btn" id="btnClearTag">[HAPUS FILTER]</button>
+      </div>
+
+      <div id="articlesGrid" class="sx-log-list"></div>
+
+      <div id="emptyState" class="sx-empty hidden">
+        <span class="sx-mono-tag">STATUS // 0 RECORDS</span>
+        <h3>TIDAK ADA LOG ARTIKEL YANG COCOK</h3>
+        <p>Buat artikel baru langsung di Mission Control atau unggah naskah dokumen (.docx, .md, .txt).</p>
+        <button type="button" class="sx-btn sx-btn-primary" id="btnEmptyCreate"><span>BUAT ARTIKEL BARU</span></button>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEW 2: RUANG BACA ARTIKEL -->
+  <main id="viewReader" class="sx-main hidden">
+    <div class="sx-reader-topbar">
+      <div class="sx-container sx-reader-topbar-inner">
+        <button type="button" class="sx-text-btn" id="btnBackFromReader">&larr; KEMBALI KE INDEKS</button>
+        <div class="sx-reader-tools">
+          <button type="button" class="sx-text-btn" id="btnShareLink">SALIN TAUTAN</button>
+          <span class="sx-div">/</span>
+          <button type="button" class="sx-text-btn" id="btnCopyCitation">SITASI APA</button>
+          <span class="sx-div">/</span>
+          <button type="button" class="sx-text-btn" id="btnDownloadMd">UNDUH .MD</button>
+          <span class="sx-div">/</span>
+          <button type="button" class="sx-text-btn" id="btnPrintPdf">CETAK PDF</button>
+          <span class="sx-div">/</span>
+          <button type="button" class="sx-text-btn" id="btnEditCurrent">SUNTING</button>
+          <span class="sx-div">/</span>
+          <button type="button" class="sx-text-btn sx-danger" id="btnDeleteCurrent">HAPUS</button>
+        </div>
+      </div>
+    </div>
+
+    <article class="sx-article">
+      <header class="sx-container sx-article-header">
+        <div class="sx-article-kicker-row">
+          <span class="sx-mono-tag" id="readerLogCode">LOG 01</span>
+          <span class="sx-mono-tag sx-accent" id="readerCategory">RISET</span>
+          <span class="sx-draft-badge hidden" id="readerStatusBadge">DRAF</span>
+        </div>
+        <h1 class="sx-article-title" id="readerTitle">Judul Artikel</h1>
+        <p class="sx-article-subtitle" id="readerSubtitle"></p>
+
+        <div class="sx-spec-grid">
+          <div class="sx-spec-cell">
+            <span class="sx-spec-label">PENULIS</span>
+            <span class="sx-spec-value" id="readerAuthor">-</span>
+          </div>
+          <div class="sx-spec-cell">
+            <span class="sx-spec-label">AFILIASI</span>
+            <span class="sx-spec-value" id="readerAffiliation">-</span>
+          </div>
+          <div class="sx-spec-cell">
+            <span class="sx-spec-label">TANGGAL TERBIT</span>
+            <span class="sx-spec-value" id="readerDate">-</span>
+          </div>
+          <div class="sx-spec-cell">
+            <span class="sx-spec-label">DURASI BACA</span>
+            <span class="sx-spec-value" id="readerReadTime">-</span>
+          </div>
+        </div>
+      </header>
+
+      <figure id="readerCoverWrap" class="sx-container sx-article-cover hidden">
+        <img id="readerCoverImg" src="" alt="Visual Utama Artikel" />
+      </figure>
+
+      <div class="sx-container sx-article-layout">
+        <aside class="sx-article-aside">
+          <div class="sx-toc-box">
+            <span class="sx-mono-tag">NAVIGASI BAGIAN</span>
+            <ul id="readerToc" class="sx-toc-list"></ul>
+          </div>
+          <div class="sx-tags-box" id="readerTagsBox">
+            <span class="sx-mono-tag">KATA KUNCI</span>
+            <div id="readerTagsList" class="sx-tags-list"></div>
+          </div>
+        </aside>
+
+        <div id="readerContent" class="sx-prose"></div>
+      </div>
+
+      <section class="sx-container sx-related-section" id="relatedSection">
+        <span class="sx-mono-tag">LOG TERKAIT // ARSIP SEJENIS</span>
+        <div id="relatedGrid" class="sx-related-grid"></div>
+      </section>
+    </article>
+  </main>
+
+  <!-- VIEW 3: MISSION CONTROL EDITOR -->
+  <main id="viewEditor" class="sx-editor-shell hidden">
+    <div class="sx-editor-topbar">
+      <div class="sx-editor-bar-left">
+        <button type="button" class="sx-text-btn" id="btnCancelEditor">&larr; KELUAR</button>
+        <span class="sx-div">/</span>
+        <span class="sx-mono-tag" id="editorStatusLabel">MISSION CONTROL // EDITOR</span>
+      </div>
+      <div class="sx-editor-bar-right">
+        <input type="file" id="docFileInput" accept=".docx,.md,.markdown,.txt,.html,.htm" class="hidden" />
+        <button type="button" class="sx-text-btn" id="btnChooseDoc">IMPOR DOKUMEN</button>
+        <button type="button" class="sx-text-btn" id="btnTogglePreview">PRATINJAU</button>
+        <button type="button" class="sx-btn sx-btn-outline" id="btnSaveDraft"><span>SIMPAN DRAF</span></button>
+        <button type="button" class="sx-btn sx-btn-primary" id="btnPublishArticle"><span>TERBITKAN</span></button>
+      </div>
+    </div>
+
+    <div class="sx-container sx-editor-workspace" id="editorWritePane">
+      <div class="sx-dropzone" id="dropZone">
+        <div class="sx-dropzone-text">
+          <span class="sx-mono-tag">INGESTI DOKUMEN OTOMATIS</span>
+          <p>Tarik &amp; lepas berkas <strong>.DOCX</strong>, <strong>.MD</strong>, <strong>.TXT</strong>, atau <strong>.HTML</strong> ke area ini untuk mengekstrak judul, subjudul, dan tabel secara langsung.</p>
+        </div>
+        <button type="button" class="sx-btn sx-btn-outline" id="btnDropChoose"><span>PILIH FILE</span></button>
+      </div>
+
+      <div class="sx-meta-form">
+        <div class="sx-field">
+          <label for="inputAuthor">PENULIS</label>
+          <input type="text" id="inputAuthor" value="M. Farchan Rafi" />
+        </div>
+        <div class="sx-field">
+          <label for="inputAffiliation">AFILIASI / INSTITUSI</label>
+          <input type="text" id="inputAffiliation" value="Perpustakaan dan Sains Informasi, UIN Salatiga" />
+        </div>
+        <div class="sx-field">
+          <label for="inputCategory">RUBRIK / KATEGORI</label>
+          <select id="inputCategory">
+            <option value="RISET">RISET</option>
+            <option value="TEKNOLOGI">TEKNOLOGI</option>
+            <option value="LITERASI">LITERASI</option>
+            <option value="OPINI">OPINI</option>
+          </select>
+        </div>
+        <div class="sx-field">
+          <label for="inputTags">KATA KUNCI (PISAHKAN KOMA)</label>
+          <input type="text" id="inputTags" placeholder="kode etik, pustakawan, IFLA" />
+        </div>
+      </div>
+
+      <div class="sx-cover-bar">
+        <span class="sx-mono-tag">VISUAL SAMPUL (OPSIONAL)</span>
+        <div class="sx-cover-btns">
+          <input type="file" id="coverFileInput" accept="image/*" class="hidden" />
+          <button type="button" class="sx-text-btn" id="btnUploadCover">[UNGGAH GAMBAR]</button>
+          <button type="button" class="sx-text-btn" id="btnRandomCover">[VISUAL AEROSPACE]</button>
+          <button type="button" class="sx-text-btn sx-danger hidden" id="btnRemoveCover">[HAPUS]</button>
+        </div>
+      </div>
+
+      <figure id="editorCoverPreview" class="sx-editor-cover hidden">
+        <img id="editorCoverImg" src="" alt="Pratinjau Sampul" />
+      </figure>
+
+      <textarea id="inputTitle" class="sx-title-input" rows="1" placeholder="JUDUL ARTIKEL UTAMA..."></textarea>
+      <textarea id="inputSubtitle" class="sx-subtitle-input" rows="1" placeholder="Ringkasan singkat atau abstrak pengantar artikel..."></textarea>
+
+      <div class="sx-toolbar" role="toolbar">
+        <button type="button" class="sx-tool" data-cmd="formatBlock" data-val="H2">H2</button>
+        <button type="button" class="sx-tool" data-cmd="formatBlock" data-val="H3">H3</button>
+        <button type="button" class="sx-tool" data-cmd="formatBlock" data-val="P">TEKS</button>
+        <span class="sx-tool-sep"></span>
+        <button type="button" class="sx-tool" data-cmd="bold"><strong>B</strong></button>
+        <button type="button" class="sx-tool" data-cmd="italic"><em>I</em></button>
+        <button type="button" class="sx-tool" data-cmd="underline"><u>U</u></button>
+        <span class="sx-tool-sep"></span>
+        <button type="button" class="sx-tool" data-cmd="insertUnorderedList">&bull; LIST</button>
+        <button type="button" class="sx-tool" data-cmd="insertOrderedList">1. LIST</button>
+        <button type="button" class="sx-tool" data-cmd="formatBlock" data-val="BLOCKQUOTE">&ldquo; KUTIPAN</button>
+        <button type="button" class="sx-tool" id="btnInsertLink">TAUTAN</button>
+      </div>
+
+      <div id="richEditor" class="sx-prose sx-rich-body" contenteditable="true" data-placeholder="Mulai menulis naskah artikel Anda atau impor dokumen dari atas..."></div>
+    </div>
+
+    <div id="editorPreviewPane" class="sx-container sx-preview-pane hidden">
+      <div class="sx-preview-banner">MODE PRATINJAU TELEMETRI — TAMPILAN AKHIR PUBLIKASI</div>
+      <h1 class="sx-article-title" id="prevTitle">Judul Artikel</h1>
+      <p class="sx-article-subtitle" id="prevSubtitle"></p>
+      <figure id="prevCoverWrap" class="sx-article-cover hidden">
+        <img id="prevCoverImg" src="" alt="Sampul Pratinjau" />
+      </figure>
+      <div id="prevContent" class="sx-prose"></div>
+    </div>
+  </main>
+
+  <!-- MODAL 1: GITHUB REPOSITORY SYNC -->
+  <div id="githubModal" class="sx-modal hidden" role="dialog" aria-modal="true">
+    <div class="sx-modal-backdrop" data-close-modal="githubModal"></div>
+    <div class="sx-modal-box">
+      <div class="sx-modal-head">
+        <div>
+          <span class="sx-mono-tag">INTEGRASI REPOSITORI // GITHUB REST API</span>
+          <h3>SINKRONISASI DATA KE GITHUB &amp; VERCEL</h3>
+        </div>
+        <button type="button" class="sx-text-btn" data-close-modal="githubModal">[TUTUP]</button>
+      </div>
+      <p class="sx-modal-desc">
+        Hubungkan aplikasi ini ke repositori GitHub Anda. Setiap kali Anda menerbitkan atau menyunting artikel, sistem akan memperbarui berkas <code>data/articles.json</code> di GitHub secara otomatis sehingga Vercel langsung menayangkan pembaruan untuk semua pembaca.
+      </p>
+      <div class="sx-modal-grid">
+        <div class="sx-field">
+          <label for="ghOwner">USERNAME GITHUB</label>
+          <input type="text" id="ghOwner" placeholder="contoh: farchanrafi" />
+        </div>
+        <div class="sx-field">
+          <label for="ghRepo">NAMA REPOSITORI</label>
+          <input type="text" id="ghRepo" placeholder="contoh: ruangtulis-blog" />
+        </div>
+        <div class="sx-field">
+          <label for="ghBranch">BRANCH</label>
+          <input type="text" id="ghBranch" value="main" />
+        </div>
+        <div class="sx-field">
+          <label for="ghToken">PERSONAL ACCESS TOKEN (CLASSIC / FINE-GRAINED)</label>
+          <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx (izin Contents: Read & Write)" />
+        </div>
+      </div>
+      <div class="sx-modal-actions">
+        <button type="button" class="sx-btn sx-btn-primary" id="btnSaveAndPushGh"><span>SIMPAN &amp; PUSH KE GITHUB SEKARANG</span></button>
+        <button type="button" class="sx-btn sx-btn-outline" id="btnPullFromGh"><span>TARIK DATA DARI GITHUB</span></button>
+        <button type="button" class="sx-text-btn" id="btnExportJson">EKSPOR JSON LOKAL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: COMMAND PALETTE (CTRL + K) -->
+  <div id="cmdModal" class="sx-modal hidden" role="dialog" aria-modal="true">
+    <div class="sx-modal-backdrop" data-close-modal="cmdModal"></div>
+    <div class="sx-modal-box sx-cmd-box">
+      <div class="sx-cmd-input-wrap">
+        <span class="sx-mono-tag">CMD &gt;</span>
+        <input type="text" id="cmdInput" placeholder="Ketik judul artikel, kategori, atau perintah..." />
+        <button type="button" class="sx-text-btn" data-close-modal="cmdModal">ESC</button>
+      </div>
+      <div id="cmdResults" class="sx-cmd-results"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="sx-toast hidden" role="status"></div>
+
+  <footer class="sx-footer" id="mainFooter">
+    <div class="sx-container sx-footer-inner">
+      <div class="sx-footer-left">
+        <span class="sx-logo-sm">RUANGTULIS</span>
+        <span>&copy; 2026 &mdash; JURNAL DIGITAL &amp; REPOSITORI PUBLIKASI</span>
+      </div>
+      <div class="sx-footer-right">
+        <button type="button" class="sx-text-btn" id="btnFooterGithub">GITHUB SYNC</button>
+        <span class="sx-div">/</span>
+        <button type="button" class="sx-text-btn" id="btnFooterExport">EKSPOR JSON</button>
+        <span class="sx-div">/</span>
+        <button type="button" class="sx-text-btn" id="btnFooterReset">RESET DEFAULT</button>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
