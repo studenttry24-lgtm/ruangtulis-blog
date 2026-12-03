@@ -1,0 +1,66 @@
+[
+  {
+    "id": "art-kode-etik-2026",
+    "slug": "dua-kode-etik-satu-profesi-perbandingan-kode-etik-pustakawan-indonesia-dan-italia",
+    "title": "Dua Kode Etik, Satu Profesi: Perbandingan Kode Etik Pustakawan Indonesia dan Italia",
+    "subtitle": "Analisis isi komparatif antara Kode Etik Pustakawan Indonesia (IPI, 2012) dan Codice deontologico dei bibliotecari (AIB, 2014)",
+    "author": "M. Farchan Rafi",
+    "affiliation": "Perpustakaan dan Sains Informasi, UIN Salatiga",
+    "category": "RISET",
+    "status": "TERBIT",
+    "date": "2026-11-18",
+    "coverStyle": "grid",
+    "tags": [
+      "kode etik",
+      "pustakawan",
+      "IPI",
+      "AIB",
+      "IFLA",
+      "kebebasan intelektual"
+    ],
+    "abstract": "Kajian komparatif ini menganalisis persamaan serta perbedaan normatif antara Kode Etik Pustakawan Indonesia (IPI, 2012) dan Codice deontologico dei bibliotecari Italia (AIB, 2014) menggunakan kerangka enam prinsip inti IFLA Code of Ethics.",
+    "content": "## Pendahuluan\nProfesi kepustakawanan berdiri di atas mandat ganda: menjamin akses informasi yang setara bagi publik sekaligus menjaga integritas pengelolaan pengetahuan. Di Indonesia, landasan moral profesi dirumuskan melalui **Kode Etik Pustakawan Indonesia** yang disahkan oleh Ikatan Pustakawan Indonesia (IPI) pada Kongres XII di Lombok tahun 2012. Sementara itu, di Eropa, Associazione Italiana Biblioteche (AIB) memutakhirkan *Codice deontologico dei bibliotecari* pada tahun 2014 yang selaras dengan nilai konstitusional kebebasan intelektual.\n\n## Kerangka Analisis IFLA\nPerbandingan dilakukan dengan memetakan pasal-pasal pada kedua dokumen terhadap enam pilar *IFLA Code of Ethics for Librarians and other Information Workers*:\n- Akses terhadap informasi tanpa diskriminasi.\n- Tanggung jawab terhadap individu dan masyarakat.\n- Privasi, kerahasiaan, dan transparansi.\n- Akses terbuka dan kekayaan intelektual.\n- Netralitas, integritas personal, dan keterampilan profesional.\n- Hubungan kolega dan pemberi kerja.\n\n## Temuan Komparatif Utama\nHasil analisis menunjukkan bahwa Kode Etik IPI menekankan harmonisasi hubungan pustakawan dengan bangsa, negara, masyarakat, dan organisasi profesi dalam bingkai nilai kebangsaan. Sebaliknya, *Codice deontologico* AIB menempatkan perlindungan **privasi pemustaka** (*riservatezza*) dan penolakan terhadap segala bentuk sensor (*censura*) sebagai klausul eksplisit yang mengikat secara otonom.\n\n## Kesimpulan\nKedua kode etik menegaskan kepustakawanan sebagai profesi berorientasi layanan publik yang menjunjung tinggi kejujuran intelektual. Pembaruan kode etik di masa mendatang perlu memperkuat klausul perlindungan data pribadi pemustaka di era otomasi dan kecerdasan buatan."
+  },
+  {
+    "id": "art-slims7-smp-2026",
+    "slug": "evaluasi-otomasi-perpustakaan-sekolah-berbasis-slims-7-dan-tantangan-pencadangan-data",
+    "title": "Evaluasi Otomasi Perpustakaan Sekolah Berbasis SLiMS 7 dan Tantangan Pencadangan Data Administratif",
+    "subtitle": "Studi observasi lapangan terhadap layanan sirkulasi, OPAC tunggal, dan program literasi di perpustakaan SMP",
+    "author": "M. Farchan Rafi",
+    "affiliation": "Perpustakaan dan Sains Informasi, UIN Salatiga",
+    "category": "TEKNOLOGI INFORMASI",
+    "status": "TERBIT",
+    "date": "2026-11-30",
+    "coverStyle": "nodes",
+    "tags": [
+      "SLiMS 7",
+      "otomasi perpustakaan",
+      "OPAC",
+      "backup data",
+      "perpustakaan sekolah"
+    ],
+    "abstract": "Artikel ini mengkaji implementasi Senayan Library Management System (SLiMS) versi 7 pada perpustakaan sekolah menengah pertama dengan estimasi sirkulasi 2.000 peminjaman per bulan serta kerentanan pencadangan pangkalan data lokal.",
+    "content": "## Latar Belakang\nOtomasi perpustakaan sekolah berperan vital dalam mempercepat layanan sirkulasi dan temu kembali koleksi. Pada sekolah lokasi observasi, sistem **SLiMS 7 (Cendana)** telah beroperasi untuk mencatat transaksi peminjaman dengan rerata sekitar 2.000 sirkulasi setiap bulan serta presensi kunjungan berbasis kartu pelajar.\n\n## Dinamika Layanan dan Pemanfaatan OPAC\nMeskipun modul sirkulasi dan keanggotaan berjalan stabil dengan pendampingan pustakawan berlatar belakang Ilmu Perpustakaan, penelusuran mandiri melalui katalog daring (**OPAC**) masih bertumpu pada satu unit komputer. Sebagian besar siswa cenderung langsung menuju rak koleksi atau bertanya kepada petugas karena keterbatasan terminal OPAC pada jam istirahat.\n\n## Program Penguatan Minat Baca\nPerpustakaan mengintegrasikan otomasi dengan program literasi terstruktur, meliputi:\n- Orientasi perpustakaan pada masa pengenalan lingkungan sekolah (MPLS).\n- Jadwal kunjungan wajib per kelas.\n- Apresiasi *Lucky Draw* pemustaka aktif dan duta *Sahabat Pustaka*.\n- Gerakan wakaf buku pada peringatan Bulan Bahasa.\n\n## Kerentanan Pencadangan Data & Rekomendasi\nKeterbatasan ruang penyimpanan dan belum terjadwalnya *database backup* eksternal berisiko terhadap keberlanjutan data bibliografis. Migrasi bertahap menuju **SLiMS 9 (Bulian)** disertai pencadangan rutin berbasis cloud menjadi langkah prioritas yang direkomendasikan."
+  },
+  {
+    "id": "art-data-librarian-2026",
+    "slug": "transformasi-peran-data-librarian-dalam-tata-kelola-repositori-pengetahuan-digital",
+    "title": "Transformasi Peran Data Librarian dalam Tata Kelola Repositori Pengetahuan Digital",
+    "subtitle": "Dari kurasi bibliografis menuju analisis data riset, metadata interoperabel, dan literasi data akademik",
+    "author": "Redaksi Ruangtulis",
+    "affiliation": "Divisi Kajian Informasi & Dokumentasi",
+    "category": "KAJIAN PUSTAKA",
+    "status": "TERBIT",
+    "date": "2026-12-01",
+    "coverStyle": "arch",
+    "tags": [
+      "data librarian",
+      "repositori digital",
+      "metadata",
+      "literasi data",
+      "sains informasi"
+    ],
+    "abstract": "Perkembangan ekosistem riset terbuka menuntut perluasan kompetensi pustakawan dari pengelolaan koleksi tercetak menjadi kurator data riset yang menguasai standar metadata, siklus hidup data, dan analitik layanan.",
+    "content": "## Pergeseran Paradigma Layanan Informasi\nTransformasi digital di lembaga pendidikan tinggi dan pusat riset mengubah fokus perpustakaan dari sekadar penyedia dokumen menjadi pengelola siklus hidup pengetahuan. Peran **Data Librarian** hadir untuk menjembatani kebutuhan peneliti dalam menyusun rencana manajemen data (*Data Management Plan*), penentuan skema metadata, hingga pelestarian jangka panjang.\n\n## Pilar Kompetensi Utama\nBerdasarkan sintesis literatur sains informasi kontemporer, terdapat tiga kompetensi inti yang menopang kinerja pustakawan data:\n- **Kurasi & Standarisasi Metadata:** Penerapan Dublin Core, MARC21, dan skema repositori institusi agar set data mudah ditemukan kembali (*findable*) dan interoperabel.\n- **Analitik Sirkulasi & Pengadaan:** Pemanfaatan log transaksi sistem otomasi untuk memetakan kebutuhan koleksi berbasis bukti (*evidence-based collection development*).\n- **Pendampingan Sitasi & Etika Data:** Edukasi penggunaan manajer referensi seperti Mendeley serta kepatuhan terhadap lisensi terbuka.\n\n## Penutup\nPenguatan kapasitas analitik dan tata kelola repositori menjadikan perpustakaan sebagai simpul strategis dalam ekosistem produksi pengetahuan modern."
+  }
+]

@@ -1,932 +1,832 @@
-const STORAGE_KEY = 'ruangtulis_spacex_v5';
-const GH_CONFIG_KEY = 'ruangtulis_github_cfg_v1';
-const THEME_KEY = 'ruangtulis_spacex_theme';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  deleteDoc,
+  onSnapshot
+} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
-const DEFAULT_THUMBNAILS = [
-  'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&w=1200&q=80'
-];
+const STORAGE_ARTICLES = 'ruangtulis_articles_v4';
+const STORAGE_SESSION = 'ruangtulis_session_v4';
+const STORAGE_USERS = 'ruangtulis_users_v4';
+const STORAGE_THEME = 'ruangtulis_theme_v4';
+const STORAGE_FB_CFG = 'ruangtulis_firebase_cfg_v4';
+
+const DEFAULT_DEMO_USER = {
+  email: 'redaksi@ruangtulis.id',
+  password: 'ruangtulis2026',
+  name: 'M. Farchan Rafi',
+  affiliation: 'Perpustakaan dan Sains Informasi, UIN Salatiga',
+  role: 'REDAKSI'
+};
 
 let articles = [];
-let selectedCategory = 'SEMUA';
-let selectedStatus = 'published';
-let selectedTag = '';
+let currentCategory = 'SEMUA';
+let currentStatus = 'TERBIT';
 let searchQuery = '';
 let activeArticleId = null;
 let editingArticleId = null;
-let currentCoverData = DEFAULT_THUMBNAILS[0];
-let isPreviewMode = false;
+let activeCiteFormat = 'apa';
+let newlyAddedId = null;
+let db = null;
+let cloudMode = false;
 
-const mainHeader = document.getElementById('mainHeader');
-const mainFooter = document.getElementById('mainFooter');
-const viewHome = document.getElementById('viewHome');
-const viewReader = document.getElementById('viewReader');
-const viewEditor = document.getElementById('viewEditor');
-
-function slugify(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .trim()
-    .replace(/\s+/g, '-')
-    .slice(0, 80);
-}
-
-function stripHtml(html) {
-  const d = document.createElement('div');
-  d.innerHTML = html;
-  return (d.textContent || d.innerText || '').trim();
-}
-
-function wordCount(html) {
-  return stripHtml(html).split(/\s+/).filter(Boolean).length;
-}
-
-function estimateReadTime(html) {
-  return `${Math.max(1, Math.ceil(wordCount(html) / 200))} MNT`;
-}
-
-function formatReadableDate() {
-  return new Date().toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  });
-}
-
-function autoResizeTextarea(el) {
-  if (!el) return;
-  el.style.height = 'auto';
-  el.style.height = el.scrollHeight + 'px';
-}
+// DOM REFERENCES
+const $ = (id) => document.getElementById(id);
 
 function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.remove('hidden');
-  clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.add('hidden'), 3200);
+  const box = $('toastBox');
+  box.textContent = msg;
+  box.classList.remove('hidden');
+  clearTimeout(box._timer);
+  box._timer = setTimeout(() => box.classList.add('hidden'), 3200);
 }
 
-function wrapTables(container) {
-  container.querySelectorAll('table').forEach((tbl) => {
-    if (!tbl.parentElement.classList.contains('sx-table-wrap')) {
-      const wrap = document.createElement('div');
-      wrap.className = 'sx-table-wrap';
-      tbl.parentNode.insertBefore(wrap, tbl);
-      wrap.appendChild(tbl);
-    }
-  });
+// THEME MANAGEMENT (DEFAULT: LIGHT EDITORIAL GHOST STYLE)
+function initTheme() {
+  const saved = localStorage.getItem(STORAGE_THEME) || 'light';
+  document.documentElement.setAttribute('data-theme', saved);
+  $('themeLabel').textContent = saved === 'dark' ? 'TERANG' : 'GELAP';
 }
 
-async function loadArticles() {
-  let repoArticles = [];
+$('themeToggle').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem(STORAGE_THEME, next);
+  $('themeLabel').textContent = next === 'dark' ? 'TERANG' : 'GELAP';
+});
+
+// SESSION & AUTH MANAGEMENT
+function getSession() {
   try {
-    const res = await fetch('data/articles.json?t=' + Date.now());
-    if (res.ok) {
-      repoArticles = await res.json();
-      document.getElementById('statSource').textContent = 'GITHUB REPO';
-    }
+    return JSON.parse(localStorage.getItem(STORAGE_SESSION));
   } catch {
-    document.getElementById('statSource').textContent = 'LOCAL STORAGE';
-  }
-
-  const localRaw = localStorage.getItem(STORAGE_KEY);
-  if (localRaw) {
-    try {
-      const localList = JSON.parse(localRaw);
-      const map = new Map();
-      repoArticles.forEach((a) => map.set(a.id, a));
-      localList.forEach((a) => map.set(a.id, a));
-      articles = Array.from(map.values());
-    } catch {
-      articles = repoArticles;
-    }
-  } else {
-    articles = repoArticles;
-    saveLocalArticles();
+    return null;
   }
 }
 
-function saveLocalArticles() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(articles));
-}
-
-function getGhConfig() {
+function getRegisteredUsers() {
   try {
-    return JSON.parse(localStorage.getItem(GH_CONFIG_KEY) || '{}');
+    const list = JSON.parse(localStorage.getItem(STORAGE_USERS)) || [];
+    return [DEFAULT_DEMO_USER, ...list];
   } catch {
-    return {};
+    return [DEFAULT_DEMO_USER];
   }
 }
 
-function updateGhDot() {
-  const cfg = getGhConfig();
-  const dot = document.getElementById('ghStatusDot');
-  dot.classList.toggle('connected', Boolean(cfg.owner && cfg.repo && cfg.token));
-}
+function renderAuthUI() {
+  const session = getSession();
+  const authArea = $('authArea');
+  const openEditorBtn = $('openEditorBtn');
+  const quickUploadZone = $('quickUploadZone');
+  const statusTabs = $('statusTabs');
 
-function utf8ToBase64(str) {
-  return btoa(unescape(encodeURIComponent(str)));
-}
-
-function base64ToUtf8(b64) {
-  return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
-}
-
-async function pushArticlesToGithub(silent = false) {
-  const cfg = getGhConfig();
-  if (!cfg.owner || !cfg.repo || !cfg.token) {
-    if (!silent) showToast('KONFIGURASI GITHUB BELUM LENGKAP.');
-    return false;
-  }
-
-  const branch = cfg.branch || 'main';
-  const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data/articles.json`;
-  const headers = {
-    Authorization: `Bearer ${cfg.token}`,
-    Accept: 'application/vnd.github+json',
-    'Content-Type': 'application/json'
-  };
-
-  try {
-    let sha = null;
-    const checkRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
-    if (checkRes.ok) {
-      const existing = await checkRes.json();
-      sha = existing.sha;
-    }
-
-    const payload = {
-      message: `chore(ruangtulis): update articles (${new Date().toISOString()})`,
-      content: utf8ToBase64(JSON.stringify(articles, null, 2)),
-      branch
-    };
-    if (sha) payload.sha = sha;
-
-    const putRes = await fetch(apiUrl, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify(payload)
+  if (session) {
+    authArea.innerHTML = `
+      <button class="btn-outline-sm" id="logoutBtn" title="Keluar dari sesi ${session.name}">
+        ${session.name.split(' ')[0].toUpperCase()} &bull; KELUAR
+      </button>
+    `;
+    $('logoutBtn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_SESSION);
+      currentStatus = 'TERBIT';
+      renderAuthUI();
+      renderArticleList();
+      showToast('Sesi redaksi diakhiri.');
     });
-
-    if (!putRes.ok) {
-      const err = await putRes.json();
-      throw new Error(err.message || 'Gagal push ke GitHub');
-    }
-
-    document.getElementById('statSource').textContent = 'GITHUB SYNCED';
-    showToast('BERHASIL PUSH KE GITHUB — VERCEL AKAN DEPLOY OTOMATIS.');
-    return true;
-  } catch (err) {
-    console.error(err);
-    showToast(`GITHUB SYNC GAGAL: ${err.message}`);
-    return false;
+    openEditorBtn.classList.remove('hidden');
+    quickUploadZone.classList.remove('hidden');
+    statusTabs.classList.remove('hidden');
+  } else {
+    authArea.innerHTML = `<button class="btn-outline-sm" id="openLoginBtn">MASUK REDAKSI</button>`;
+    $('openLoginBtn').addEventListener('click', () => $('loginModal').classList.remove('hidden'));
+    openEditorBtn.classList.add('hidden');
+    quickUploadZone.classList.add('hidden');
+    statusTabs.classList.add('hidden');
+    currentStatus = 'TERBIT';
   }
+  updateReaderPermissionButtons();
 }
 
-async function pullArticlesFromGithub() {
-  const cfg = getGhConfig();
-  if (!cfg.owner || !cfg.repo || !cfg.token) {
-    showToast('ISI USERNAME, REPO, DAN TOKEN GITHUB TERLEBIH DAHULU.');
+// LOGIN & REGISTER MODAL EVENTS
+$('closeLoginModal').addEventListener('click', () => $('loginModal').classList.add('hidden'));
+
+document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-auth-tab]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.authTab;
+    $('loginForm').classList.toggle('hidden', tab !== 'login');
+    $('registerForm').classList.toggle('hidden', tab !== 'register');
+  });
+});
+
+$('fillDemoCredsBtn').addEventListener('click', () => {
+  $('loginEmail').value = DEFAULT_DEMO_USER.email;
+  $('loginPassword').value = DEFAULT_DEMO_USER.password;
+});
+
+$('loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const email = $('loginEmail').value.trim().toLowerCase();
+  const pass = $('loginPassword').value;
+  const user = getRegisteredUsers().find((u) => u.email.toLowerCase() === email && u.password === pass);
+  if (!user) {
+    showToast('Email atau kata sandi tidak sesuai.');
     return;
   }
-  const branch = cfg.branch || 'main';
-  const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/data/articles.json?ref=${encodeURIComponent(branch)}`;
+  localStorage.setItem(STORAGE_SESSION, JSON.stringify(user));
+  $('loginModal').classList.add('hidden');
+  renderAuthUI();
+  renderArticleList();
+  showToast(`Selamat datang, ${user.name}.`);
+});
+
+$('registerForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const newUser = {
+    name: $('regName').value.trim(),
+    affiliation: $('regAffiliation').value.trim(),
+    email: $('regEmail').value.trim().toLowerCase(),
+    password: $('regPassword').value,
+    role: 'PENULIS'
+  };
+  const existing = JSON.parse(localStorage.getItem(STORAGE_USERS) || '[]');
+  existing.push(newUser);
+  localStorage.setItem(STORAGE_USERS, JSON.stringify(existing));
+  localStorage.setItem(STORAGE_SESSION, JSON.stringify(newUser));
+  $('loginModal').classList.add('hidden');
+  renderAuthUI();
+  renderArticleList();
+  showToast(`Akun penulis ${newUser.name} aktif.`);
+});
+
+// CLOUD REAL-TIME SYNC (FIREBASE FIRESTORE ONSNAPSHOT + FALLBACK)
+function setSyncIndicator(live, label) {
+  const dot = $('syncDot');
+  const txt = $('syncText');
+  dot.classList.toggle('live', live);
+  txt.textContent = label;
+}
+
+async function initDataAndSync() {
+  // 1. Muat data awal dari localStorage atau data/articles.json
+  let seedData = [];
   try {
-    const res = await fetch(apiUrl, {
-      headers: {
-        Authorization: `Bearer ${cfg.token}`,
-        Accept: 'application/vnd.github+json'
+    const resp = await fetch('data/articles.json');
+    if (resp.ok) {
+      seedData = await resp.json();
+    }
+  } catch {
+    // Abaikan jika dibuka via file:// tanpa server lokal
+  }
+
+  const localSaved = JSON.parse(localStorage.getItem(STORAGE_ARTICLES) || 'null');
+  if (Array.isArray(localSaved) && localSaved.length > 0) {
+    articles = localSaved;
+  } else if (Array.isArray(seedData) && seedData.length > 0) {
+    articles = seedData;
+    localStorage.setItem(STORAGE_ARTICLES, JSON.stringify(articles));
+  }
+
+  renderArticleList();
+
+  // 2. Cek apakah Firebase Config tersedia (window.FIREBASE_CONFIG atau localStorage)
+  let fbCfg = window.FIREBASE_CONFIG || null;
+  if (!fbCfg) {
+    try {
+      fbCfg = JSON.parse(localStorage.getItem(STORAGE_FB_CFG) || 'null');
+    } catch {
+      fbCfg = null;
+    }
+  }
+
+  if (fbCfg && fbCfg.apiKey && fbCfg.projectId) {
+    try {
+      const app = initializeApp(fbCfg);
+      const auth = getAuth(app);
+      await signInAnonymously(auth);
+      db = getFirestore(app);
+      cloudMode = true;
+
+      const colRef = collection(db, 'ruangtulis_articles');
+      onSnapshot(colRef, async (snapshot) => {
+        if (snapshot.empty && articles.length > 0) {
+          // Seed cloud otomatis jika koleksi masih kosong
+          for (const item of articles) {
+            await setDoc(doc(db, 'ruangtulis_articles', item.id), item);
+          }
+          return;
+        }
+        const remoteList = [];
+        snapshot.forEach((docSnap) => remoteList.push(docSnap.data()));
+        remoteList.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        articles = remoteList;
+        localStorage.setItem(STORAGE_ARTICLES, JSON.stringify(articles));
+        renderArticleList();
+        if (activeArticleId) {
+          const updated = articles.find((a) => a.id === activeArticleId);
+          if (updated) openReader(updated.id, false);
+        }
+      });
+
+      setSyncIndicator(true, 'CLOUD REAL-TIME');
+      $('statSource').textContent = 'CLOUD LIVE';
+    } catch (err) {
+      console.error('Firebase sync error:', err);
+      setSyncIndicator(false, 'SYNC LOKAL');
+    }
+  } else {
+    // Sinkronisasi antar-tab browser via storage event
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_ARTICLES && e.newValue) {
+        articles = JSON.parse(e.newValue);
+        renderArticleList();
       }
     });
-    if (!res.ok) throw new Error('Berkas data/articles.json tidak ditemukan di repo.');
-    const data = await res.json();
-    const parsed = JSON.parse(base64ToUtf8(data.content));
-    if (Array.isArray(parsed)) {
-      articles = parsed;
-      saveLocalArticles();
-      renderHome();
-      showToast(`BERHASIL MENARIK ${articles.length} ARTIKEL DARI GITHUB.`);
-    }
-  } catch (err) {
-    showToast(`GAGAL TARIK DATA: ${err.message}`);
+    setSyncIndicator(false, 'SYNC LOKAL');
   }
 }
 
-function updateTelemetry() {
-  const published = articles.filter((a) => a.status === 'published');
-  const totalWords = published.reduce((acc, a) => acc + wordCount(a.content), 0);
-  const totalMins = Math.max(1, Math.ceil(totalWords / 200));
-
-  document.getElementById('statLogs').textContent = String(published.length).padStart(2, '0');
-  document.getElementById('statWords').textContent = totalWords.toLocaleString('id-ID');
-  document.getElementById('statMinutes').textContent = `${totalMins} MNT`;
-}
-
-function switchView(name) {
-  viewHome.classList.add('hidden');
-  viewReader.classList.add('hidden');
-  viewEditor.classList.add('hidden');
-
-  if (name === 'editor') {
-    mainHeader.classList.add('hidden');
-    mainFooter.classList.add('hidden');
-    viewEditor.classList.remove('hidden');
+async function persistArticle(articleObj) {
+  const idx = articles.findIndex((a) => a.id === articleObj.id);
+  if (idx >= 0) {
+    articles[idx] = articleObj;
   } else {
-    mainHeader.classList.remove('hidden');
-    mainFooter.classList.remove('hidden');
-    if (name === 'home') {
-      viewHome.classList.remove('hidden');
-      renderHome();
-    } else if (name === 'reader') {
-      viewReader.classList.remove('hidden');
-    }
+    articles.unshift(articleObj);
   }
-  window.scrollTo({ top: 0 });
-}
+  localStorage.setItem(STORAGE_ARTICLES, JSON.stringify(articles));
 
-function renderFeedCards(list, containerEl) {
-  containerEl.innerHTML = list
-    .map((art, idx) => {
-      const thumb = art.cover || DEFAULT_THUMBNAILS[idx % DEFAULT_THUMBNAILS.length];
-      return `
-        <article class="sx-feed-item" data-id="${art.id}">
-          <div class="sx-feed-thumb">
-            <img src="${thumb}" alt="${art.title}" loading="lazy" />
-          </div>
-          <div class="sx-feed-body">
-            <div class="sx-feed-meta">
-              <span class="sx-feed-date">${art.date}</span>
-              <span class="sx-feed-cat">&bull; ${art.category}</span>
-              ${art.status === 'draft' ? '<span class="sx-draft-badge">DRAF</span>' : ''}
-            </div>
-            <h3 class="sx-feed-title">${art.title}</h3>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
-
-  containerEl.querySelectorAll('.sx-feed-item').forEach((card) => {
-    card.addEventListener('click', () => openReader(card.dataset.id));
-  });
-}
-
-function renderHome() {
-  updateTelemetry();
-
-  const headingEl = document.getElementById('feedHeading');
-  headingEl.textContent = selectedCategory === 'SEMUA' ? 'ARTIKEL TERBARU' : selectedCategory;
-
-  const filtered = articles.filter((art) => {
-    const matchCat = selectedCategory === 'SEMUA' || art.category === selectedCategory;
-    const matchStat = selectedStatus === 'all' || art.status === selectedStatus;
-    const matchTag = !selectedTag || (art.tags || []).some((t) => t.toLowerCase() === selectedTag.toLowerCase());
-    const q = searchQuery.toLowerCase();
-    const matchSearch =
-      !q ||
-      art.title.toLowerCase().includes(q) ||
-      art.author.toLowerCase().includes(q) ||
-      (art.tags || []).some((t) => t.toLowerCase().includes(q)) ||
-      stripHtml(art.content).toLowerCase().includes(q);
-    return matchCat && matchStat && matchTag && matchSearch;
-  });
-
-  const featuredSection = document.getElementById('featuredSection');
-  const grid = document.getElementById('articlesGrid');
-  const empty = document.getElementById('emptyState');
-  const activeTagBar = document.getElementById('activeTagBar');
-
-  activeTagBar.classList.toggle('hidden', !selectedTag);
-  if (selectedTag) {
-    document.getElementById('activeTagName').textContent = `#${selectedTag.toUpperCase()}`;
-  }
-
-  const isDefaultHero =
-    selectedCategory === 'SEMUA' && !searchQuery && !selectedTag && selectedStatus === 'published' && filtered.length > 0;
-
-  if (isDefaultHero) {
-    const lead = filtered[0];
-    featuredSection.innerHTML = `
-      <section class="sx-hero" style="background-image:url('${lead.cover || DEFAULT_THUMBNAILS[0]}')">
-        <div class="sx-container">
-          <div class="sx-hero-content">
-            <span class="sx-mono-tag sx-accent">ARTIKEL UTAMA // ${lead.category}</span>
-            <h1 class="sx-hero-title">${lead.title}</h1>
-            <p class="sx-hero-sub">${lead.subtitle || stripHtml(lead.content)}</p>
-            <div class="sx-hero-meta">
-              <span>PENULIS: ${lead.author.toUpperCase()}</span>
-              <span>//</span>
-              <span>${lead.date}</span>
-              <span>//</span>
-              <span>${estimateReadTime(lead.content)}</span>
-            </div>
-            <button type="button" class="sx-btn" id="btnHeroRead"><span>BACA ARTIKEL LENGKAP</span></button>
-          </div>
-        </div>
-      </section>
-    `;
-    document.getElementById('btnHeroRead').addEventListener('click', () => openReader(lead.id));
-  } else {
-    featuredSection.innerHTML = '';
-  }
-
-  if (filtered.length === 0) {
-    grid.innerHTML = '';
-    empty.classList.remove('hidden');
-    return;
-  }
-
-  empty.classList.add('hidden');
-  renderFeedCards(filtered, grid);
-}
-
-function openReader(idOrSlug) {
-  const idx = articles.findIndex((a) => a.id === idOrSlug || a.slug === idOrSlug);
-  if (idx === -1) return;
-  const art = articles[idx];
-  activeArticleId = art.id;
-
-  if (art.slug) {
-    history.replaceState(null, '', '#' + art.slug);
-  }
-
-  document.getElementById('readerLogCode').textContent = `LOG ${String(idx + 1).padStart(2, '0')}`;
-  document.getElementById('readerCategory').textContent = art.category;
-  document.getElementById('readerStatusBadge').classList.toggle('hidden', art.status !== 'draft');
-  document.getElementById('readerTitle').textContent = art.title;
-
-  const sub = document.getElementById('readerSubtitle');
-  sub.textContent = art.subtitle || '';
-  sub.classList.toggle('hidden', !art.subtitle);
-
-  document.getElementById('readerAuthor').textContent = art.author;
-  document.getElementById('readerAffiliation').textContent = art.affiliation || 'Kontributor Mandiri';
-  document.getElementById('readerDate').textContent = art.date;
-  document.getElementById('readerReadTime').textContent = estimateReadTime(art.content);
-
-  const coverWrap = document.getElementById('readerCoverWrap');
-  if (art.cover) {
-    document.getElementById('readerCoverImg').src = art.cover;
-    coverWrap.classList.remove('hidden');
-  } else {
-    coverWrap.classList.add('hidden');
-  }
-
-  const contentEl = document.getElementById('readerContent');
-  contentEl.innerHTML = art.content;
-  wrapTables(contentEl);
-
-  const tocEl = document.getElementById('readerToc');
-  const headings = contentEl.querySelectorAll('h2, h3');
-  if (headings.length > 0) {
-    tocEl.innerHTML = Array.from(headings)
-      .map((h, i) => {
-        const hid = `sec-${i}`;
-        h.id = hid;
-        return `<li><a href="#${hid}">${h.textContent}</a></li>`;
-      })
-      .join('');
-    tocEl.querySelectorAll('a').forEach((a) => {
-      a.addEventListener('click', (e) => {
-        e.preventDefault();
-        const target = document.getElementById(a.getAttribute('href').slice(1));
-        if (target) target.scrollIntoView({ behavior: 'smooth' });
-      });
-    });
-  } else {
-    tocEl.innerHTML = '<li><span class="sx-mono-tag">DOKUMEN TUNGGAL</span></li>';
-  }
-
-  const tagsList = document.getElementById('readerTagsList');
-  const tags = art.tags || [];
-  tagsList.innerHTML = tags.length
-    ? tags.map((t) => `<button type="button" class="sx-tag-chip" data-tag="${t}">#${t.toUpperCase()}</button>`).join('')
-    : '<span class="sx-mono-tag">-</span>';
-
-  tagsList.querySelectorAll('.sx-tag-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      selectedTag = chip.dataset.tag;
-      history.replaceState(null, '', window.location.pathname);
-      switchView('home');
-    });
-  });
-
-  const related = articles.filter((a) => a.id !== art.id && a.status === 'published').slice(0, 3);
-  const relGrid = document.getElementById('relatedGrid');
-  renderFeedCards(related, relGrid);
-
-  switchView('reader');
-}
-
-function setEditorCover(url) {
-  currentCoverData = url || DEFAULT_THUMBNAILS[0];
-  document.getElementById('editorThumbMini').src = currentCoverData;
-}
-
-function openEditor(articleToEdit = null) {
-  editingArticleId = articleToEdit ? articleToEdit.id : null;
-  isPreviewMode = false;
-
-  const titleEl = document.getElementById('inputTitle');
-  const subEl = document.getElementById('inputSubtitle');
-  titleEl.value = articleToEdit ? articleToEdit.title : '';
-  subEl.value = articleToEdit ? articleToEdit.subtitle || '' : '';
-
-  document.getElementById('inputAuthor').value = articleToEdit ? articleToEdit.author : 'M. Farchan Rafi';
-  document.getElementById('inputAffiliation').value = articleToEdit
-    ? articleToEdit.affiliation || ''
-    : 'Perpustakaan dan Sains Informasi, UIN Salatiga';
-  document.getElementById('inputCategory').value = articleToEdit ? articleToEdit.category : 'RISET';
-  document.getElementById('inputTags').value = articleToEdit ? (articleToEdit.tags || []).join(', ') : '';
-  document.getElementById('richEditor').innerHTML = articleToEdit ? articleToEdit.content : '';
-
-  const randomDefault = DEFAULT_THUMBNAILS[articles.length % DEFAULT_THUMBNAILS.length];
-  setEditorCover(articleToEdit ? articleToEdit.cover || randomDefault : randomDefault);
-
-  updatePreviewMode();
-  switchView('editor');
-  requestAnimationFrame(() => {
-    autoResizeTextarea(titleEl);
-    autoResizeTextarea(subEl);
-  });
-}
-
-function updatePreviewMode() {
-  const writePane = document.getElementById('editorWritePane');
-  const prevPane = document.getElementById('editorPreviewPane');
-  const btnPrev = document.getElementById('btnTogglePreview');
-
-  if (!isPreviewMode) {
-    writePane.classList.remove('hidden');
-    prevPane.classList.add('hidden');
-    btnPrev.textContent = 'PRATINJAU';
-  } else {
-    const titleVal = document.getElementById('inputTitle').value.trim() || 'Judul Artikel';
-    document.getElementById('prevCardThumb').src = currentCoverData;
-    document.getElementById('prevCardDate').textContent = formatReadableDate();
-    document.getElementById('prevCardTitle').textContent = titleVal;
-
-    document.getElementById('prevTitle').textContent = titleVal;
-    document.getElementById('prevSubtitle').textContent = document.getElementById('inputSubtitle').value.trim();
-    const prevContent = document.getElementById('prevContent');
-    prevContent.innerHTML = document.getElementById('richEditor').innerHTML || '<p>Belum ada isi naskah.</p>';
-    wrapTables(prevContent);
-
-    writePane.classList.add('hidden');
-    prevPane.classList.remove('hidden');
-    btnPrev.textContent = 'KEMBALI MENULIS';
+  if (cloudMode && db) {
+    await setDoc(doc(db, 'ruangtulis_articles', articleObj.id), articleObj);
   }
 }
 
-async function saveFromEditor(status) {
-  const title = document.getElementById('inputTitle').value.trim();
-  const subtitle = document.getElementById('inputSubtitle').value.trim();
-  const author = document.getElementById('inputAuthor').value.trim() || 'M. Farchan Rafi';
-  const affiliation = document.getElementById('inputAffiliation').value.trim();
-  const category = document.getElementById('inputCategory').value;
-  const tags = document
-    .getElementById('inputTags')
-    .value.split(',')
-    .map((t) => t.trim())
-    .filter(Boolean);
-  const content = document.getElementById('richEditor').innerHTML.trim();
-
-  if (!title) {
-    showToast('ISI JUDUL ARTIKEL TERLEBIH DAHULU.');
-    return;
+async function removeArticleById(id) {
+  articles = articles.filter((a) => a.id !== id);
+  localStorage.setItem(STORAGE_ARTICLES, JSON.stringify(articles));
+  if (cloudMode && db) {
+    await deleteDoc(doc(db, 'ruangtulis_articles', id));
   }
-  if (!stripHtml(content)) {
-    showToast('ISI ARTIKEL TIDAK BOLEH KOSONG.');
-    return;
-  }
-
-  const finalCover = currentCoverData || DEFAULT_THUMBNAILS[articles.length % DEFAULT_THUMBNAILS.length];
-
-  if (editingArticleId) {
-    const idx = articles.findIndex((a) => a.id === editingArticleId);
-    if (idx !== -1) {
-      articles[idx] = {
-        ...articles[idx],
-        title,
-        slug: slugify(title),
-        subtitle,
-        author,
-        affiliation,
-        category,
-        tags,
-        status,
-        cover: finalCover,
-        content
-      };
-    }
-  } else {
-    articles.unshift({
-      id: 'art-' + Date.now(),
-      slug: slugify(title),
-      title,
-      subtitle,
-      author,
-      affiliation,
-      category,
-      tags,
-      status,
-      date: formatReadableDate(),
-      year: String(new Date().getFullYear()),
-      cover: finalCover,
-      content
-    });
-  }
-
-  saveLocalArticles();
-  selectedStatus = status;
-  document.querySelectorAll('.sx-tab').forEach((t) => t.classList.toggle('active', t.dataset.status === status));
-
-  const cfg = getGhConfig();
-  if (cfg.owner && cfg.repo && cfg.token) {
-    await pushArticlesToGithub(true);
-  } else {
-    showToast(status === 'published' ? 'ARTIKEL DITERBITKAN.' : 'DRAF TERSIMPAN.');
-  }
-
-  switchView('home');
 }
 
-function markdownToHtml(md) {
-  const lines = md.replace(/\r\n/g, '\n').split('\n');
+// CLOUD CONFIG MODAL
+$('configCloudBtn').addEventListener('click', () => {
+  $('firebaseConfigInput').value = localStorage.getItem(STORAGE_FB_CFG) || '';
+  $('cloudModal').classList.remove('hidden');
+});
+$('closeCloudModal').addEventListener('click', () => $('cloudModal').classList.add('hidden'));
+
+$('saveFirebaseBtn').addEventListener('click', () => {
+  try {
+    const parsed = JSON.parse($('firebaseConfigInput').value.trim());
+    if (!parsed.apiKey || !parsed.projectId) throw new Error('Invalid');
+    localStorage.setItem(STORAGE_FB_CFG, JSON.stringify(parsed));
+    $('cloudModal').classList.add('hidden');
+    showToast('Konfigurasi Cloud disimpan. Memuat ulang...');
+    setTimeout(() => location.reload(), 700);
+  } catch {
+    showToast('Format JSON Firebase Config tidak valid.');
+  }
+});
+
+$('clearFirebaseBtn').addEventListener('click', () => {
+  localStorage.removeItem(STORAGE_FB_CFG);
+  $('cloudModal').classList.add('hidden');
+  showToast('Konfigurasi Cloud dihapus.');
+  setTimeout(() => location.reload(), 700);
+});
+
+// GEOMETRIC COVER SVG GENERATOR
+function buildCoverSVG(style = 'grid') {
+  const strokes = 'stroke="currentColor" stroke-width="1.3" fill="none"';
+  if (style === 'arch') {
+    return `<svg width="56" height="56" viewBox="0 0 64 64" ${strokes}>
+      <path d="M16 54 V28 A16 16 0 0 1 48 28 V54 Z"/>
+      <line x1="32" y1="12" x2="32" y2="54"/>
+      <circle cx="32" cy="28" r="5"/>
+    </svg>`;
+  }
+  if (style === 'waves') {
+    return `<svg width="56" height="56" viewBox="0 0 64 64" ${strokes}>
+      <path d="M8 22 Q20 12 32 22 T56 22"/>
+      <path d="M8 32 Q20 22 32 32 T56 32"/>
+      <path d="M8 42 Q20 32 32 42 T56 42"/>
+    </svg>`;
+  }
+  if (style === 'nodes') {
+    return `<svg width="56" height="56" viewBox="0 0 64 64" ${strokes}>
+      <circle cx="18" cy="18" r="4"/><circle cx="46" cy="20" r="4"/>
+      <circle cx="22" cy="46" r="4"/><circle cx="46" cy="44" r="4"/>
+      <line x1="22" y1="18" x2="42" y2="20"/>
+      <line x1="18" y1="22" x2="22" y2="42"/>
+      <line x1="26" y1="45" x2="42" y2="44"/>
+      <line x1="46" y1="24" x2="46" y2="40"/>
+    </svg>`;
+  }
+  return `<svg width="56" height="56" viewBox="0 0 64 64" ${strokes}>
+    <rect x="12" y="12" width="40" height="40" rx="4"/>
+    <line x1="12" y1="26" x2="52" y2="26"/>
+    <line x1="26" y1="12" x2="26" y2="52"/>
+  </svg>`;
+}
+
+// HELPERS
+function estimateReadMinutes(text) {
+  const words = (text || '').trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+function escapeHtml(str) {
+  return (str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderMarkdown(md) {
+  const lines = (md || '').split('
+');
   let html = '';
   let inList = false;
-  for (const raw of lines) {
-    const line = raw.trim();
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
     if (!line) {
-      if (inList) { html += '</ul>'; inList = false; }
+      if (inList) {
+        html += '</ul>';
+        inList = false;
+      }
       continue;
     }
+
+    const fmt = (s) =>
+      escapeHtml(s)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>');
+
     if (line.startsWith('### ')) {
       if (inList) { html += '</ul>'; inList = false; }
-      html += `<h3>${line.slice(4)}</h3>`;
-    } else if (line.startsWith('## ') || line.startsWith('# ')) {
+      const txt = line.slice(4);
+      const id = txt.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      html += `<h3 id="${id}">${fmt(txt)}</h3>`;
+    } else if (line.startsWith('## ')) {
       if (inList) { html += '</ul>'; inList = false; }
-      html += `<h2>${line.replace(/^#+\s+/, '')}</h2>`;
+      const txt = line.slice(3);
+      const id = txt.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      html += `<h2 id="${id}">${fmt(txt)}</h2>`;
+    } else if (line.startsWith('- ') || line.startsWith('* ')) {
+      if (!inList) {
+        html += '<ul>';
+        inList = true;
+      }
+      html += `<li>${fmt(line.slice(2))}</li>`;
     } else if (line.startsWith('> ')) {
       if (inList) { html += '</ul>'; inList = false; }
-      html += `<blockquote>${line.slice(2)}</blockquote>`;
-    } else if (line.startsWith('- ') || line.startsWith('* ')) {
-      if (!inList) { html += '<ul>'; inList = true; }
-      html += `<li>${line.slice(2)}</li>`;
+      html += `<blockquote>${fmt(line.slice(2))}</blockquote>`;
     } else {
       if (inList) { html += '</ul>'; inList = false; }
-      html += `<p>${line}</p>`;
+      html += `<p>${fmt(line)}</p>`;
     }
   }
   if (inList) html += '</ul>';
   return html;
 }
 
-async function handleDocumentUpload(file) {
-  if (!file) return;
-  const ext = file.name.split('.').pop().toLowerCase();
-  const baseTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+// RENDER INDEX LIST
+function renderArticleList() {
+  const session = getSession();
+  const filtered = articles.filter((art) => {
+    const statusOk = session
+      ? currentStatus === 'SEMUA' || art.status === currentStatus
+      : art.status === 'TERBIT';
+    const catOk = currentCategory === 'SEMUA' || art.category === currentCategory;
+    const q = searchQuery.toLowerCase();
+    const textOk =
+      !q ||
+      (art.title || '').toLowerCase().includes(q) ||
+      (art.abstract || '').toLowerCase().includes(q) ||
+      (art.author || '').toLowerCase().includes(q) ||
+      (art.tags || []).some((t) => t.toLowerCase().includes(q));
+    return statusOk && catOk && textOk;
+  });
 
-  try {
-    if (ext === 'docx') {
-      const buffer = await file.arrayBuffer();
-      const res = await mammoth.convertToHtml({ arrayBuffer: buffer });
-      applyExtracted(baseTitle, res.value);
-      showToast(`DOKUMEN "${file.name}" BERHASIL DIEKSTRAK.`);
-    } else if (ext === 'md' || ext === 'markdown') {
-      const text = await file.text();
-      const h1 = text.match(/^#\s+(.+)$/m);
-      const title = h1 ? h1[1].trim() : baseTitle;
-      const body = h1 ? text.replace(/^#\s+.+$/m, '').trim() : text;
-      applyExtracted(title, markdownToHtml(body));
-      showToast(`MARKDOWN "${file.name}" BERHASIL DIMUAT.`);
-    } else if (ext === 'txt') {
-      const text = await file.text();
-      const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-      const title = paras.length > 1 && paras[0].length < 120 ? paras.shift() : baseTitle;
-      applyExtracted(title, paras.map((p) => `<p>${p}</p>`).join(''));
-      showToast(`TEKS "${file.name}" BERHASIL DIMUAT.`);
-    } else if (ext === 'html' || ext === 'htm') {
-      const doc = new DOMParser().parseFromString(await file.text(), 'text/html');
-      const h1 = doc.querySelector('h1');
-      const title = (h1 ? h1.textContent : doc.title || baseTitle).trim();
-      if (h1) h1.remove();
-      applyExtracted(title, doc.body.innerHTML);
-      showToast(`HTML "${file.name}" BERHASIL DIMUAT.`);
-    } else {
-      showToast('GUNAKAN FORMAT .DOCX, .MD, .TXT, ATAU .HTML.');
-    }
-  } catch (err) {
-    console.error(err);
-    showToast('GAGAL MEMBACA DOKUMEN.');
+  // Update Metrics
+  const publishedOnly = articles.filter((a) => a.status === 'TERBIT');
+  const totalWords = publishedOnly.reduce(
+    (acc, a) => acc + (a.content || '').trim().split(/\s+/).filter(Boolean).length,
+    0
+  );
+  $('statCount').textContent = String(publishedOnly.length).padStart(2, '0');
+  $('statWords').textContent = totalWords.toLocaleString('id-ID');
+  $('statReadTime').textContent = `${Math.max(1, Math.round(totalWords / 200))} MNT`;
+
+  const listEl = $('articleList');
+  const emptyEl = $('emptyState');
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = '';
+    emptyEl.classList.remove('hidden');
+    return;
   }
-}
 
-function applyExtracted(title, html) {
-  const titleEl = document.getElementById('inputTitle');
-  if (!titleEl.value.trim()) {
-    titleEl.value = title;
-    autoResizeTextarea(titleEl);
-  }
-  const editor = document.getElementById('richEditor');
-  editor.innerHTML = html;
-  wrapTables(editor);
-  isPreviewMode = false;
-  updatePreviewMode();
-}
-
-function openCommandPalette() {
-  const modal = document.getElementById('cmdModal');
-  const input = document.getElementById('cmdInput');
-  modal.classList.remove('hidden');
-  input.value = '';
-  renderCommandItems('');
-  input.focus();
-}
-
-function renderCommandItems(query) {
-  const q = query.toLowerCase();
-  const commands = [
-    { label: 'PERINTAH: TULIS ARTIKEL BARU / IMPOR DOKUMEN', tag: 'ACTION', run: () => openEditor() },
-    { label: 'PERINTAH: SINKRONISASI GITHUB & VERCEL', tag: 'GITHUB', run: () => openGithubModal() },
-    { label: 'PERINTAH: UBAH TEMA DARK / LIGHT', tag: 'DISPLAY', run: () => toggleTheme() }
-  ];
-
-  const artItems = articles.map((a) => ({
-    label: `ARTIKEL: ${a.title}`,
-    tag: a.category,
-    run: () => openReader(a.id)
-  }));
-
-  const combined = [...commands, ...artItems].filter((item) => item.label.toLowerCase().includes(q));
-  const box = document.getElementById('cmdResults');
-  box.innerHTML = combined
-    .slice(0, 8)
-    .map(
-      (item, i) => `
-      <div class="sx-cmd-item" data-idx="${i}">
-        <span>${item.label}</span>
-        <span class="sx-mono-tag">${item.tag}</span>
-      </div>
-    `
-    )
+  emptyEl.classList.add('hidden');
+  listEl.innerHTML = filtered
+    .map((art) => {
+      const mins = estimateReadMinutes(art.content);
+      const isNew = art.id === newlyAddedId;
+      return `
+        <article class="article-row ${isNew ? 'highlight-new' : ''}" data-id="${art.id}">
+          <div class="article-thumb">${buildCoverSVG(art.coverStyle)}</div>
+          <div class="article-info">
+            <div class="article-meta-line">
+              <span>${art.date || '2026'}</span>
+              <span>&bull;</span>
+              <span class="badge-cat">${escapeHtml(art.category)}</span>
+              ${isNew ? '<span class="badge-baru">BARU</span>' : ''}
+              ${art.status === 'DRAF' ? '<span class="badge-draft">DRAF</span>' : ''}
+            </div>
+            <h2 class="article-row-title">${escapeHtml(art.title)}</h2>
+            <p class="article-row-excerpt">${escapeHtml(art.abstract || art.subtitle || '')}</p>
+            <div class="article-row-footer">
+              <span>${escapeHtml(art.author)} &bull; ${mins} MNT BACA</span>
+              <span class="read-cta">BACA ARTIKEL &rarr;</span>
+            </div>
+          </div>
+        </article>
+      `;
+    })
     .join('');
 
-  box.querySelectorAll('.sx-cmd-item').forEach((el) => {
-    el.addEventListener('click', () => {
-      document.getElementById('cmdModal').classList.add('hidden');
-      combined[Number(el.dataset.idx)].run();
-    });
+  listEl.querySelectorAll('.article-row').forEach((row) => {
+    row.addEventListener('click', () => openReader(row.dataset.id));
   });
 }
 
-function openGithubModal() {
-  const cfg = getGhConfig();
-  document.getElementById('ghOwner').value = cfg.owner || '';
-  document.getElementById('ghRepo').value = cfg.repo || '';
-  document.getElementById('ghBranch').value = cfg.branch || 'main';
-  document.getElementById('ghToken').value = cfg.token || '';
-  document.getElementById('githubModal').classList.remove('hidden');
+// QUICK UPLOAD PARSER -> LANGSUNG MASUK SEBAGAI KARTU RINGKAS DI ARTIKEL TERSEDIA
+async function extractFileContent(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'docx' && window.mammoth) {
+    const arrayBuffer = await file.arrayBuffer();
+    const res = await window.mammoth.extractRawText({ arrayBuffer });
+    return res.value || '';
+  }
+  const text = await file.text();
+  if (ext === 'html') {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    return doc.body.innerText || '';
+  }
+  return text;
 }
 
-function toggleTheme() {
-  const isLight = document.body.classList.toggle('light-mode');
-  localStorage.setItem(THEME_KEY, isLight ? 'light' : 'dark');
+async function handleQuickUpload(file) {
+  if (!file) return;
+  const session = getSession();
+  if (!session) {
+    showToast('Silakan masuk sesi redaksi terlebih dahulu.');
+    return;
+  }
+
+  try {
+    const rawText = await extractFileContent(file);
+    const lines = rawText
+      .split('
+')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const fallbackTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+    const detectedTitle = (lines[0] || fallbackTitle).replace(/^#+\s*/, '').slice(0, 160);
+    const bodyLines = lines.slice(1);
+    const summaryText =
+      bodyLines.join(' ').slice(0, 220).trim() + (bodyLines.join(' ').length > 220 ? '...' : '');
+
+    const styles = ['grid', 'arch', 'waves', 'nodes'];
+    const newId = 'art-' + Date.now();
+    const newArticle = {
+      id: newId,
+      slug: detectedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      title: detectedTitle,
+      subtitle: `Naskah diunggah dari berkas ${file.name}`,
+      author: session.name,
+      affiliation: session.affiliation || 'Kontributor Ruangtulis',
+      category: $('quickCategorySelect').value || 'RISET',
+      status: 'TERBIT',
+      date: new Date().toISOString().slice(0, 10),
+      coverStyle: styles[articles.length % styles.length],
+      tags: ['naskah unggahan', file.name.split('.').pop().toLowerCase()],
+      abstract: summaryText || 'Naskah kajian lengkap tersedia pada halaman baca artikel.',
+      content: bodyLines.length > 0 ? bodyLines.join('
+
+') : rawText
+    };
+
+    newlyAddedId = newId;
+    await persistArticle(newArticle);
+    renderArticleList();
+    showToast('Naskah berhasil masuk ke kotak Artikel Tersedia.');
+  } catch (err) {
+    console.error(err);
+    showToast('Gagal membaca berkas naskah.');
+  }
 }
 
-function exportJsonLocal() {
+$('quickFileInput').addEventListener('change', (e) => {
+  handleQuickUpload(e.target.files[0]);
+  e.target.value = '';
+});
+
+const dropZone = $('quickUploadZone');
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) handleQuickUpload(e.dataTransfer.files[0]);
+});
+
+// READING ROOM & CITATION GENERATOR
+function switchView(viewName) {
+  $('viewIndex').classList.toggle('hidden', viewName !== 'index');
+  $('viewReader').classList.toggle('hidden', viewName !== 'reader');
+  $('viewEditor').classList.toggle('hidden', viewName !== 'editor');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateReaderPermissionButtons() {
+  const session = getSession();
+  $('editCurrentBtn').classList.toggle('hidden', !session);
+  $('deleteCurrentBtn').classList.toggle('hidden', !session);
+}
+
+function buildCitation(art, format) {
+  const year = (art.date || '2026').slice(0, 4);
+  const url = window.location.origin + window.location.pathname;
+  if (format === 'ieee') {
+    return `${art.author}, "${art.title}," RUANGTULIS Repositori Artikel & Kajian, ${art.affiliation}, ${year}. [Daring]. Tersedia: ${url}`;
+  }
+  if (format === 'bibtex') {
+    const key = (art.id || 'ruangtulis2026').replace(/[^a-zA-Z0-9]/g, '');
+    return `@article{${key},
+  author  = {${art.author}},
+  title   = {${art.title}},
+  journal = {RUANGTULIS Repositori Artikel \& Kajian},
+  year    = {${year}},
+  note    = {${art.affiliation}}
+}`;
+  }
+  return `${art.author}. (${year}). ${art.title}. RUANGTULIS — Repositori Artikel & Kajian (${art.affiliation}). ${url}`;
+}
+
+function openReader(id, scroll = true) {
+  const art = articles.find((a) => a.id === id);
+  if (!art) return;
+  activeArticleId = id;
+
+  $('readerCat').textContent = art.category;
+  $('readerDate').textContent = art.date;
+  $('readerReadTime').textContent = `${estimateReadMinutes(art.content)} MNT BACA`;
+  $('readerTitle').textContent = art.title;
+  $('readerSubtitle').textContent = art.subtitle || '';
+  $('readerAuthor').textContent = art.author;
+  $('readerAffiliation').textContent = art.affiliation || '';
+  $('readerAbstract').textContent = art.abstract || '';
+
+  $('readerKeywords').innerHTML = (art.tags || [])
+    .map((t) => `<span class="kw-chip">#${escapeHtml(t)}</span>`)
+    .join('');
+
+  const renderedHtml = renderMarkdown(art.content);
+  $('readerBody').innerHTML = renderedHtml;
+
+  // Build Auto Table of Contents
+  const headings = $('readerBody').querySelectorAll('h2, h3');
+  const tocList = $('readerTocList');
+  if (headings.length > 0) {
+    $('readerTocBox').classList.remove('hidden');
+    tocList.innerHTML = Array.from(headings)
+      .map((h) => `<li><a href="#${h.id}">${escapeHtml(h.textContent)}</a></li>`)
+      .join('');
+  } else {
+    $('readerTocBox').classList.add('hidden');
+  }
+
+  $('citationOutput').textContent = buildCitation(art, activeCiteFormat);
+  updateReaderPermissionButtons();
+  if (scroll) switchView('reader');
+}
+
+document.querySelectorAll('.cite-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.cite-tab').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeCiteFormat = btn.dataset.format;
+    const art = articles.find((a) => a.id === activeArticleId);
+    if (art) $('citationOutput').textContent = buildCitation(art, activeCiteFormat);
+  });
+});
+
+$('copyCitationBtn').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('citationOutput').textContent);
+  showToast('Sitasi disalin ke papan klip.');
+});
+
+$('downloadMdBtn').addEventListener('click', () => {
+  const art = articles.find((a) => a.id === activeArticleId);
+  if (!art) return;
+  const md = `# ${art.title}
+
+**Penulis:** ${art.author} (${art.affiliation})  
+**Tanggal:** ${art.date} | **Rubrik:** ${art.category}
+
+> **Abstrak:** ${art.abstract}
+
+${art.content}`;
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${art.slug || art.id}.md`;
+  a.click();
+});
+
+$('printPdfBtn').addEventListener('click', () => window.print());
+
+$('deleteCurrentBtn').addEventListener('click', async () => {
+  if (!activeArticleId) return;
+  if (!confirm('Hapus artikel ini dari repositori?')) return;
+  await removeArticleById(activeArticleId);
+  activeArticleId = null;
+  renderArticleList();
+  switchView('index');
+  showToast('Artikel berhasil dihapus.');
+});
+
+// EDITOR VIEW
+function updateLivePreview() {
+  $('prevCat').textContent = $('artCategory').value;
+  $('prevTitle').textContent = $('artTitle').value.trim() || 'Judul Artikel Akan Muncul di Sini';
+  $('prevMeta').textContent = `${$('artAuthor').value || 'Penulis'} — ${$('artAffiliation').value || 'Afiliasi'}`;
+  $('prevAbstract').textContent = $('artAbstract').value.trim() || 'Abstrak ringkas artikel...';
+  $('prevBody').innerHTML = renderMarkdown($('artContent').value);
+}
+
+['artTitle', 'artCategory', 'artAuthor', 'artAffiliation', 'artAbstract', 'artContent'].forEach((id) => {
+  $(id).addEventListener('input', updateLivePreview);
+});
+
+function openEditor(art = null) {
+  const session = getSession();
+  if (!session) {
+    $('loginModal').classList.remove('hidden');
+    return;
+  }
+  editingArticleId = art ? art.id : null;
+  $('editorHeading').textContent = art ? 'Sunting Naskah Artikel' : 'Naskah Artikel Baru';
+  $('artTitle').value = art ? art.title : '';
+  $('artSubtitle').value = art ? art.subtitle || '' : '';
+  $('artCategory').value = art ? art.category : 'RISET';
+  $('artCoverStyle').value = art ? art.coverStyle || 'grid' : 'grid';
+  $('artAuthor').value = art ? art.author : session.name;
+  $('artAffiliation').value = art ? art.affiliation || '' : session.affiliation || '';
+  $('artAbstract').value = art ? art.abstract || '' : '';
+  $('artTags').value = art ? (art.tags || []).join(', ') : '';
+  $('artContent').value = art ? art.content || '' : '';
+  updateLivePreview();
+  switchView('editor');
+}
+
+$('openEditorBtn').addEventListener('click', () => openEditor(null));
+$('editCurrentBtn').addEventListener('click', () => {
+  const art = articles.find((a) => a.id === activeArticleId);
+  if (art) openEditor(art);
+});
+$('cancelEditorBtn').addEventListener('click', () => switchView('index'));
+
+$('editorImportInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const raw = await extractFileContent(file);
+  const lines = raw.split('
+').map((l) => l.trim()).filter(Boolean);
+  if (!$('artTitle').value && lines[0]) {
+    $('artTitle').value = lines[0].replace(/^#+\s*/, '');
+    $('artContent').value = lines.slice(1).join('
+
+');
+  } else {
+    $('artContent').value = raw;
+  }
+  if (!$('artAbstract').value) {
+    $('artAbstract').value = lines.slice(1).join(' ').slice(0, 220);
+  }
+  updateLivePreview();
+  showToast(`Berkas ${file.name} berhasil dimuat ke editor.`);
+  e.target.value = '';
+});
+
+async function saveFromEditor(status) {
+  const title = $('artTitle').value.trim();
+  if (!title) {
+    showToast('Judul artikel wajib diisi.');
+    return;
+  }
+  const id = editingArticleId || 'art-' + Date.now();
+  const contentVal = $('artContent').value.trim();
+  const abstractVal =
+    $('artAbstract').value.trim() || contentVal.replace(/[#*>-]/g, '').slice(0, 200) + '...';
+
+  const articleObj = {
+    id,
+    slug: title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    title,
+    subtitle: $('artSubtitle').value.trim(),
+    author: $('artAuthor').value.trim() || 'Redaksi Ruangtulis',
+    affiliation: $('artAffiliation').value.trim(),
+    category: $('artCategory').value,
+    status,
+    date: new Date().toISOString().slice(0, 10),
+    coverStyle: $('artCoverStyle').value,
+    tags: $('artTags')
+      .value.split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+    abstract: abstractVal,
+    content: contentVal
+  };
+
+  newlyAddedId = id;
+  await persistArticle(articleObj);
+  renderArticleList();
+  switchView('index');
+  showToast(status === 'TERBIT' ? 'Artikel berhasil diterbitkan.' : 'Draf artikel disimpan.');
+}
+
+$('publishArticleBtn').addEventListener('click', () => saveFromEditor('TERBIT'));
+$('saveDraftBtn').addEventListener('click', () => saveFromEditor('DRAF'));
+
+// NAVIGATION & FILTER EVENTS
+$('brandHome').addEventListener('click', (e) => {
+  e.preventDefault();
+  switchView('index');
+});
+$('backToIndexBtn').addEventListener('click', () => switchView('index'));
+
+document.querySelectorAll('.rubrik-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.rubrik-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentCategory = btn.dataset.cat;
+    switchView('index');
+    renderArticleList();
+  });
+});
+
+document.querySelectorAll('.status-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.status-tab').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentStatus = btn.dataset.status;
+    renderArticleList();
+  });
+});
+
+$('searchInput').addEventListener('input', (e) => {
+  searchQuery = e.target.value;
+  renderArticleList();
+});
+
+$('resetFilterBtn').addEventListener('click', () => {
+  currentCategory = 'SEMUA';
+  searchQuery = '';
+  $('searchInput').value = '';
+  document.querySelectorAll('.rubrik-btn').forEach((b) => b.classList.toggle('active', b.dataset.cat === 'SEMUA'));
+  renderArticleList();
+});
+
+// FOOTER UTILITIES
+$('exportJsonBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(articles, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'articles.json';
   a.click();
-  showToast('BERKAS ARTICLES.JSON DIUNDUH.');
-}
+  showToast('Berkas data/articles.json berhasil diunduh.');
+});
 
-async function init() {
-  if (localStorage.getItem(THEME_KEY) === 'light') {
-    document.body.classList.add('light-mode');
-  }
+$('resetDefaultBtn').addEventListener('click', () => {
+  if (!confirm('Muat ulang daftar artikel bawaan dari repositori?')) return;
+  localStorage.removeItem(STORAGE_ARTICLES);
+  location.reload();
+});
 
-  await loadArticles();
-  updateGhDot();
-
-  const titleEl = document.getElementById('inputTitle');
-  const subEl = document.getElementById('inputSubtitle');
-  titleEl.addEventListener('input', () => autoResizeTextarea(titleEl));
-  subEl.addEventListener('input', () => autoResizeTextarea(subEl));
-  window.addEventListener('resize', () => {
-    autoResizeTextarea(titleEl);
-    autoResizeTextarea(subEl);
-  });
-
-  window.addEventListener('scroll', () => {
-    const h = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    const pct = h > 0 ? (window.scrollY / h) * 100 : 0;
-    document.getElementById('readProgress').style.width = pct + '%';
-  });
-
-  document.querySelectorAll('.sx-nav-link').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectedCategory = btn.dataset.category;
-      selectedTag = '';
-      document.querySelectorAll('.sx-nav-link').forEach((b) => {
-        b.classList.toggle('active', b.dataset.category === selectedCategory);
-      });
-      history.replaceState(null, '', window.location.pathname);
-      switchView('home');
-    });
-  });
-
-  document.getElementById('btnHomeLogo').addEventListener('click', (e) => {
-    e.preventDefault();
-    selectedCategory = 'SEMUA';
-    selectedTag = '';
-    history.replaceState(null, '', window.location.pathname);
-    switchView('home');
-  });
-
-  document.getElementById('searchInput').addEventListener('input', (e) => {
-    searchQuery = e.target.value;
-    renderHome();
-  });
-
-  document.querySelectorAll('.sx-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      selectedStatus = tab.dataset.status;
-      document.querySelectorAll('.sx-tab').forEach((t) => t.classList.remove('active'));
-      tab.classList.add('active');
-      renderHome();
-    });
-  });
-
-  document.getElementById('btnClearTag').addEventListener('click', () => {
-    selectedTag = '';
-    renderHome();
-  });
-
-  document.getElementById('btnThemeToggle').addEventListener('click', toggleTheme);
-  document.getElementById('btnOpenGithubModal').addEventListener('click', openGithubModal);
-  document.getElementById('btnFooterGithub').addEventListener('click', openGithubModal);
-  document.getElementById('btnOpenCmd').addEventListener('click', openCommandPalette);
-  document.getElementById('cmdInput').addEventListener('input', (e) => renderCommandItems(e.target.value));
-
-  document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      openCommandPalette();
-    } else if (e.key === 'Escape') {
-      document.getElementById('cmdModal').classList.add('hidden');
-      document.getElementById('githubModal').classList.add('hidden');
-    }
-  });
-
-  document.querySelectorAll('[data-close-modal]').forEach((el) => {
-    el.addEventListener('click', () => {
-      document.getElementById(el.dataset.closeModal).classList.add('hidden');
-    });
-  });
-
-  document.getElementById('btnSaveAndPushGh').addEventListener('click', async () => {
-    const cfg = {
-      owner: document.getElementById('ghOwner').value.trim(),
-      repo: document.getElementById('ghRepo').value.trim(),
-      branch: document.getElementById('ghBranch').value.trim() || 'main',
-      token: document.getElementById('ghToken').value.trim()
-    };
-    localStorage.setItem(GH_CONFIG_KEY, JSON.stringify(cfg));
-    updateGhDot();
-    await pushArticlesToGithub(false);
-  });
-  document.getElementById('btnPullFromGh').addEventListener('click', pullArticlesFromGithub);
-  document.getElementById('btnExportJson').addEventListener('click', exportJsonLocal);
-  document.getElementById('btnFooterExport').addEventListener('click', exportJsonLocal);
-  document.getElementById('btnFooterReset').addEventListener('click', () => {
-    if (confirm('Muat ulang artikel bawaan dari repositori?')) {
-      localStorage.removeItem(STORAGE_KEY);
-      location.reload();
-    }
-  });
-
-  document.getElementById('btnNewArticle').addEventListener('click', () => openEditor());
-  document.getElementById('btnEmptyCreate').addEventListener('click', () => openEditor());
-  document.getElementById('btnCancelEditor').addEventListener('click', () => switchView('home'));
-  document.getElementById('btnBackFromReader').addEventListener('click', () => {
-    history.replaceState(null, '', window.location.pathname);
-    switchView('home');
-  });
-
-  document.getElementById('btnShareLink').addEventListener('click', async () => {
-    await navigator.clipboard.writeText(window.location.href);
-    showToast('TAUTAN ARTIKEL DISALIN.');
-  });
-
-  document.getElementById('btnCopyCitation').addEventListener('click', async () => {
-    const art = articles.find((a) => a.id === activeArticleId);
-    if (!art) return;
-    const apa = `${art.author}. (${art.year || '2026'}). ${art.title}. RuangTulis. ${window.location.href}`;
-    await navigator.clipboard.writeText(apa);
-    showToast('SITASI APA 7TH DISALIN.');
-  });
-
-  document.getElementById('btnDownloadMd').addEventListener('click', () => {
-    const art = articles.find((a) => a.id === activeArticleId);
-    if (!art) return;
-    const md = `# ${art.title}\n\n*Oleh ${art.author} (${art.date})*\n\n${stripHtml(art.content)}`;
-    const blob = new Blob([md], { type: 'text/markdown' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${art.slug || 'artikel'}.md`;
-    a.click();
-  });
-
-  document.getElementById('btnPrintPdf').addEventListener('click', () => window.print());
-
-  document.getElementById('btnEditCurrent').addEventListener('click', () => {
-    const art = articles.find((a) => a.id === activeArticleId);
-    if (art) openEditor(art);
-  });
-
-  document.getElementById('btnDeleteCurrent').addEventListener('click', async () => {
-    if (!activeArticleId) return;
-    if (confirm('Hapus artikel ini secara permanen?')) {
-      articles = articles.filter((a) => a.id !== activeArticleId);
-      saveLocalArticles();
-      const cfg = getGhConfig();
-      if (cfg.owner && cfg.repo && cfg.token) await pushArticlesToGithub(true);
-      showToast('ARTIKEL DIHAPUS.');
-      switchView('home');
-    }
-  });
-
-  document.getElementById('btnTogglePreview').addEventListener('click', () => {
-    isPreviewMode = !isPreviewMode;
-    updatePreviewMode();
-  });
-  document.getElementById('btnSaveDraft').addEventListener('click', () => saveFromEditor('draft'));
-  document.getElementById('btnPublishArticle').addEventListener('click', () => saveFromEditor('published'));
-
-  document.querySelectorAll('.sx-tool[data-cmd]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.getElementById('richEditor').focus();
-      document.execCommand(btn.dataset.cmd, false, btn.dataset.val || null);
-    });
-  });
-
-  document.getElementById('btnInsertLink').addEventListener('click', () => {
-    const url = prompt('Masukkan URL tautan:');
-    if (url) {
-      document.getElementById('richEditor').focus();
-      document.execCommand('createLink', false, url);
-    }
-  });
-
-  const coverInput = document.getElementById('coverFileInput');
-  document.getElementById('btnUploadCover').addEventListener('click', () => coverInput.click());
-  coverInput.addEventListener('change', (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = () => setEditorCover(r.result);
-    r.readAsDataURL(f);
-  });
-  document.getElementById('btnRandomCover').addEventListener('click', () => {
-    const nextIdx = (DEFAULT_THUMBNAILS.indexOf(currentCoverData) + 1) % DEFAULT_THUMBNAILS.length;
-    setEditorCover(DEFAULT_THUMBNAILS[nextIdx]);
-  });
-
-  const docInput = document.getElementById('docFileInput');
-  const dropZone = document.getElementById('dropZone');
-  document.getElementById('btnChooseDoc').addEventListener('click', () => docInput.click());
-  document.getElementById('btnDropChoose').addEventListener('click', () => docInput.click());
-  docInput.addEventListener('change', (e) => {
-    if (e.target.files[0]) {
-      handleDocumentUpload(e.target.files[0]);
-      docInput.value = '';
-    }
-  });
-  dropZone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    dropZone.classList.add('dragover');
-  });
-  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-  dropZone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropZone.classList.remove('dragover');
-    if (e.dataTransfer.files[0]) handleDocumentUpload(e.dataTransfer.files[0]);
-  });
-
-  const hash = window.location.hash.replace('#', '');
-  if (hash && articles.some((a) => a.slug === hash || a.id === hash)) {
-    openReader(hash);
-  } else {
-    renderHome();
-  }
-}
-
-init();
+// BOOTSTRAP
+initTheme();
+renderAuthUI();
+initDataAndSync();
