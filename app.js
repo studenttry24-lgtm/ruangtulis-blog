@@ -34,7 +34,6 @@ let newlyAddedId = null;
 let db = null;
 let cloudMode = false;
 
-// DOM REFERENCES
 const $ = (id) => document.getElementById(id);
 
 function showToast(msg) {
@@ -45,7 +44,6 @@ function showToast(msg) {
   box._timer = setTimeout(() => box.classList.add('hidden'), 3200);
 }
 
-// THEME MANAGEMENT (DEFAULT: LIGHT EDITORIAL GHOST STYLE)
 function initTheme() {
   const saved = localStorage.getItem(STORAGE_THEME) || 'light';
   document.documentElement.setAttribute('data-theme', saved);
@@ -60,7 +58,6 @@ $('themeToggle').addEventListener('click', () => {
   $('themeLabel').textContent = next === 'dark' ? 'TERANG' : 'GELAP';
 });
 
-// SESSION & AUTH MANAGEMENT
 function getSession() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_SESSION));
@@ -112,7 +109,6 @@ function renderAuthUI() {
   updateReaderPermissionButtons();
 }
 
-// LOGIN & REGISTER MODAL EVENTS
 $('closeLoginModal').addEventListener('click', () => $('loginModal').classList.add('hidden'));
 
 document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
@@ -165,7 +161,6 @@ $('registerForm').addEventListener('submit', (e) => {
   showToast(`Akun penulis ${newUser.name} aktif.`);
 });
 
-// CLOUD REAL-TIME SYNC (FIREBASE FIRESTORE ONSNAPSHOT + FALLBACK)
 function setSyncIndicator(live, label) {
   const dot = $('syncDot');
   const txt = $('syncText');
@@ -174,7 +169,6 @@ function setSyncIndicator(live, label) {
 }
 
 async function initDataAndSync() {
-  // 1. Muat data awal dari localStorage atau data/articles.json
   let seedData = [];
   try {
     const resp = await fetch('data/articles.json');
@@ -182,7 +176,7 @@ async function initDataAndSync() {
       seedData = await resp.json();
     }
   } catch {
-    // Abaikan jika dibuka via file:// tanpa server lokal
+    // Fallback jika dijalankan lokal tanpa server
   }
 
   const localSaved = JSON.parse(localStorage.getItem(STORAGE_ARTICLES) || 'null');
@@ -195,7 +189,6 @@ async function initDataAndSync() {
 
   renderArticleList();
 
-  // 2. Cek apakah Firebase Config tersedia (window.FIREBASE_CONFIG atau localStorage)
   let fbCfg = window.FIREBASE_CONFIG || null;
   if (!fbCfg) {
     try {
@@ -216,7 +209,6 @@ async function initDataAndSync() {
       const colRef = collection(db, 'ruangtulis_articles');
       onSnapshot(colRef, async (snapshot) => {
         if (snapshot.empty && articles.length > 0) {
-          // Seed cloud otomatis jika koleksi masih kosong
           for (const item of articles) {
             await setDoc(doc(db, 'ruangtulis_articles', item.id), item);
           }
@@ -241,7 +233,6 @@ async function initDataAndSync() {
       setSyncIndicator(false, 'SYNC LOKAL');
     }
   } else {
-    // Sinkronisasi antar-tab browser via storage event
     window.addEventListener('storage', (e) => {
       if (e.key === STORAGE_ARTICLES && e.newValue) {
         articles = JSON.parse(e.newValue);
@@ -274,7 +265,6 @@ async function removeArticleById(id) {
   }
 }
 
-// CLOUD CONFIG MODAL
 $('configCloudBtn').addEventListener('click', () => {
   $('firebaseConfigInput').value = localStorage.getItem(STORAGE_FB_CFG) || '';
   $('cloudModal').classList.remove('hidden');
@@ -301,7 +291,6 @@ $('clearFirebaseBtn').addEventListener('click', () => {
   setTimeout(() => location.reload(), 700);
 });
 
-// GEOMETRIC COVER SVG GENERATOR
 function buildCoverSVG(style = 'grid') {
   const strokes = 'stroke="currentColor" stroke-width="1.3" fill="none"';
   if (style === 'arch') {
@@ -335,7 +324,6 @@ function buildCoverSVG(style = 'grid') {
   </svg>`;
 }
 
-// HELPERS
 function estimateReadMinutes(text) {
   const words = (text || '').trim().split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.round(words / 200));
@@ -349,8 +337,7 @@ function escapeHtml(str) {
 }
 
 function renderMarkdown(md) {
-  const lines = (md || '').split('
-');
+  const lines = (md || '').split('\n');
   let html = '';
   let inList = false;
 
@@ -397,7 +384,6 @@ function renderMarkdown(md) {
   return html;
 }
 
-// RENDER INDEX LIST
 function renderArticleList() {
   const session = getSession();
   const filtered = articles.filter((art) => {
@@ -415,7 +401,6 @@ function renderArticleList() {
     return statusOk && catOk && textOk;
   });
 
-  // Update Metrics
   const publishedOnly = articles.filter((a) => a.status === 'TERBIT');
   const totalWords = publishedOnly.reduce(
     (acc, a) => acc + (a.content || '').trim().split(/\s+/).filter(Boolean).length,
@@ -467,7 +452,6 @@ function renderArticleList() {
   });
 }
 
-// QUICK UPLOAD PARSER -> LANGSUNG MASUK SEBAGAI KARTU RINGKAS DI ARTIKEL TERSEDIA
 async function extractFileContent(file) {
   const ext = file.name.split('.').pop().toLowerCase();
   if (ext === 'docx' && window.mammoth) {
@@ -494,8 +478,7 @@ async function handleQuickUpload(file) {
   try {
     const rawText = await extractFileContent(file);
     const lines = rawText
-      .split('
-')
+      .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
 
@@ -520,9 +503,7 @@ async function handleQuickUpload(file) {
       coverStyle: styles[articles.length % styles.length],
       tags: ['naskah unggahan', file.name.split('.').pop().toLowerCase()],
       abstract: summaryText || 'Naskah kajian lengkap tersedia pada halaman baca artikel.',
-      content: bodyLines.length > 0 ? bodyLines.join('
-
-') : rawText
+      content: bodyLines.length > 0 ? bodyLines.join('\n\n') : rawText
     };
 
     newlyAddedId = newId;
@@ -552,7 +533,6 @@ dropZone.addEventListener('drop', (e) => {
   if (e.dataTransfer.files[0]) handleQuickUpload(e.dataTransfer.files[0]);
 });
 
-// READING ROOM & CITATION GENERATOR
 function switchView(viewName) {
   $('viewIndex').classList.toggle('hidden', viewName !== 'index');
   $('viewReader').classList.toggle('hidden', viewName !== 'reader');
@@ -574,13 +554,7 @@ function buildCitation(art, format) {
   }
   if (format === 'bibtex') {
     const key = (art.id || 'ruangtulis2026').replace(/[^a-zA-Z0-9]/g, '');
-    return `@article{${key},
-  author  = {${art.author}},
-  title   = {${art.title}},
-  journal = {RUANGTULIS Repositori Artikel \& Kajian},
-  year    = {${year}},
-  note    = {${art.affiliation}}
-}`;
+    return `@article{${key},\n  author  = {${art.author}},\n  title   = {${art.title}},\n  journal = {RUANGTULIS Repositori Artikel \\& Kajian},\n  year    = {${year}},\n  note    = {${art.affiliation}}\n}`;
   }
   return `${art.author}. (${year}). ${art.title}. RUANGTULIS — Repositori Artikel & Kajian (${art.affiliation}). ${url}`;
 }
@@ -606,7 +580,6 @@ function openReader(id, scroll = true) {
   const renderedHtml = renderMarkdown(art.content);
   $('readerBody').innerHTML = renderedHtml;
 
-  // Build Auto Table of Contents
   const headings = $('readerBody').querySelectorAll('h2, h3');
   const tocList = $('readerTocList');
   if (headings.length > 0) {
@@ -641,14 +614,7 @@ $('copyCitationBtn').addEventListener('click', async () => {
 $('downloadMdBtn').addEventListener('click', () => {
   const art = articles.find((a) => a.id === activeArticleId);
   if (!art) return;
-  const md = `# ${art.title}
-
-**Penulis:** ${art.author} (${art.affiliation})  
-**Tanggal:** ${art.date} | **Rubrik:** ${art.category}
-
-> **Abstrak:** ${art.abstract}
-
-${art.content}`;
+  const md = `# ${art.title}\n\n**Penulis:** ${art.author} (${art.affiliation})  \n**Tanggal:** ${art.date} | **Rubrik:** ${art.category}\n\n> **Abstrak:** ${art.abstract}\n\n${art.content}`;
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -668,7 +634,6 @@ $('deleteCurrentBtn').addEventListener('click', async () => {
   showToast('Artikel berhasil dihapus.');
 });
 
-// EDITOR VIEW
 function updateLivePreview() {
   $('prevCat').textContent = $('artCategory').value;
   $('prevTitle').textContent = $('artTitle').value.trim() || 'Judul Artikel Akan Muncul di Sini';
@@ -713,13 +678,10 @@ $('editorImportInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const raw = await extractFileContent(file);
-  const lines = raw.split('
-').map((l) => l.trim()).filter(Boolean);
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
   if (!$('artTitle').value && lines[0]) {
     $('artTitle').value = lines[0].replace(/^#+\s*/, '');
-    $('artContent').value = lines.slice(1).join('
-
-');
+    $('artContent').value = lines.slice(1).join('\n\n');
   } else {
     $('artContent').value = raw;
   }
@@ -771,7 +733,6 @@ async function saveFromEditor(status) {
 $('publishArticleBtn').addEventListener('click', () => saveFromEditor('TERBIT'));
 $('saveDraftBtn').addEventListener('click', () => saveFromEditor('DRAF'));
 
-// NAVIGATION & FILTER EVENTS
 $('brandHome').addEventListener('click', (e) => {
   e.preventDefault();
   switchView('index');
@@ -810,7 +771,6 @@ $('resetFilterBtn').addEventListener('click', () => {
   renderArticleList();
 });
 
-// FOOTER UTILITIES
 $('exportJsonBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(articles, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -826,7 +786,6 @@ $('resetDefaultBtn').addEventListener('click', () => {
   location.reload();
 });
 
-// BOOTSTRAP
 initTheme();
 renderAuthUI();
 initDataAndSync();
