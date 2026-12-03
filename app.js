@@ -176,7 +176,7 @@ async function initDataAndSync() {
       seedData = await resp.json();
     }
   } catch {
-    // Fallback jika dijalankan lokal tanpa server
+    // Fallback lokal
   }
 
   const localSaved = JSON.parse(localStorage.getItem(STORAGE_ARTICLES) || 'null');
@@ -336,6 +336,26 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
+const KNOWN_SECTIONS = /^(pendahuluan|latar belakang|tinjauan pustaka|kajian pustaka|landasan teori|metode|metodologi|hasil dan pembahasan|hasil|pembahasan|analisis|kesimpulan|penutup|daftar pustaka|referensi|abstrak)$/i;
+
+function normalizeLinesToMarkdown(lines) {
+  return lines
+    .map((line) => {
+      const clean = line.replace(/\s+/g, ' ').trim();
+      if (!clean) return '';
+      if (clean.startsWith('#') || clean.startsWith('-') || clean.startsWith('*') || clean.startsWith('>')) {
+        return clean;
+      }
+      // Deteksi judul bab umum atau baris pendek tanpa titik akhir sebagai subjudul otomatis
+      if (KNOWN_SECTIONS.test(clean) || (clean.length <= 65 && !/[.?!,:;]$/.test(clean) && /^[A-Z0-9]/.test(clean))) {
+        return `## ${clean}`;
+      }
+      return clean;
+    })
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 function renderMarkdown(md) {
   const lines = (md || '').split('\n');
   let html = '';
@@ -452,19 +472,52 @@ function renderArticleList() {
   });
 }
 
+function htmlToStructuredMarkdown(htmlString) {
+  const doc = new DOMParser().parseFromString(htmlString, 'text/html');
+  const blocks = [];
+
+  doc.body.querySelectorAll('h1, h2, h3, h4, p, li, blockquote').forEach((el) => {
+    const tag = el.tagName.toLowerCase();
+    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!txt) return;
+
+    if (tag === 'h1' || tag === 'h2') {
+      blocks.push(`## ${txt}`);
+    } else if (tag === 'h3' || tag === 'h4') {
+      blocks.push(`### ${txt}`);
+    } else if (tag === 'li') {
+      blocks.push(`- ${txt}`);
+    } else if (tag === 'blockquote') {
+      blocks.push(`> ${txt}`);
+    } else {
+      // Cek apakah paragraf hanya berisi teks tebal pendek (sering dipakai di Word sebagai subjudul)
+      const boldOnly = el.children.length === 1 && (el.children[0].tagName === 'STRONG' || el.children[0].tagName === 'B');
+      if ((boldOnly || KNOWN_SECTIONS.test(txt)) && txt.length <= 75 && !/[.?!,:;]$/.test(txt)) {
+        blocks.push(`## ${txt}`);
+      } else {
+        blocks.push(txt);
+      }
+    }
+  });
+
+  return blocks.join('\n\n');
+}
+
 async function extractFileContent(file) {
   const ext = file.name.split('.').pop().toLowerCase();
   if (ext === 'docx' && window.mammoth) {
     const arrayBuffer = await file.arrayBuffer();
-    const res = await window.mammoth.extractRawText({ arrayBuffer });
-    return res.value || '';
+    const res = await window.mammoth.convertToHtml({ arrayBuffer });
+    const structured = htmlToStructuredMarkdown(res.value || '');
+    if (structured.trim()) return structured;
+    const rawFallback = await window.mammoth.extractRawText({ arrayBuffer });
+    return normalizeLinesToMarkdown((rawFallback.value || '').split('\n'));
   }
   const text = await file.text();
   if (ext === 'html') {
-    const doc = new DOMParser().parseFromString(text, 'text/html');
-    return doc.body.innerText || '';
+    return htmlToStructuredMarkdown(text);
   }
-  return text;
+  return normalizeLinesToMarkdown(text.split('\n'));
 }
 
 async function handleQuickUpload(file) {
@@ -476,17 +529,23 @@ async function handleQuickUpload(file) {
   }
 
   try {
-    const rawText = await extractFileContent(file);
-    const lines = rawText
-      .split('\n')
+    const structuredMd = await extractFileContent(file);
+    const blocks = structuredMd
+      .split('\n\n')
       .map((l) => l.trim())
       .filter(Boolean);
 
     const fallbackTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
-    const detectedTitle = (lines[0] || fallbackTitle).replace(/^#+\s*/, '').slice(0, 160);
-    const bodyLines = lines.slice(1);
-    const summaryText =
-      bodyLines.join(' ').slice(0, 220).trim() + (bodyLines.join(' ').length > 220 ? '...' : '');
+    const firstBlock = (blocks[0] || fallbackTitle).replace(/^#+\s*/, '');
+    const detectedTitle = firstBlock.length <= 150 ? firstBlock : fallbackTitle;
+    const contentBlocks = firstBlock.length <= 150 ? blocks.slice(1) : blocks;
+
+    const plainBody = contentBlocks
+      .filter((b) => !b.startsWith('#'))
+      .join(' ')
+      .replace(/[*>-]/g, '')
+      .trim();
+    const summaryText = plainBody.slice(0, 210).trim() + (plainBody.length > 210 ? '...' : '');
 
     const styles = ['grid', 'arch', 'waves', 'nodes'];
     const newId = 'art-' + Date.now();
@@ -494,7 +553,7 @@ async function handleQuickUpload(file) {
       id: newId,
       slug: detectedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       title: detectedTitle,
-      subtitle: `Naskah diunggah dari berkas ${file.name}`,
+      subtitle: `Naskah kajian diunggah dari ${file.name}`,
       author: session.name,
       affiliation: session.affiliation || 'Kontributor Ruangtulis',
       category: $('quickCategorySelect').value || 'RISET',
@@ -503,13 +562,14 @@ async function handleQuickUpload(file) {
       coverStyle: styles[articles.length % styles.length],
       tags: ['naskah unggahan', file.name.split('.').pop().toLowerCase()],
       abstract: summaryText || 'Naskah kajian lengkap tersedia pada halaman baca artikel.',
-      content: bodyLines.length > 0 ? bodyLines.join('\n\n') : rawText
+      content: contentBlocks.length > 0 ? contentBlocks.join('\n\n') : structuredMd
     };
 
     newlyAddedId = newId;
     await persistArticle(newArticle);
+    switchView('index');
     renderArticleList();
-    showToast('Naskah berhasil masuk ke kotak Artikel Tersedia.');
+    showToast('Naskah berhasil masuk sebagai kartu di Artikel Tersedia.');
   } catch (err) {
     console.error(err);
     showToast('Gagal membaca berkas naskah.');
@@ -678,15 +738,16 @@ $('editorImportInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const raw = await extractFileContent(file);
-  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
-  if (!$('artTitle').value && lines[0]) {
-    $('artTitle').value = lines[0].replace(/^#+\s*/, '');
-    $('artContent').value = lines.slice(1).join('\n\n');
+  const blocks = raw.split('\n\n').map((l) => l.trim()).filter(Boolean);
+  if (!$('artTitle').value && blocks[0]) {
+    $('artTitle').value = blocks[0].replace(/^#+\s*/, '');
+    $('artContent').value = blocks.slice(1).join('\n\n');
   } else {
     $('artContent').value = raw;
   }
   if (!$('artAbstract').value) {
-    $('artAbstract').value = lines.slice(1).join(' ').slice(0, 220);
+    const plain = blocks.slice(1).filter((b) => !b.startsWith('#')).join(' ');
+    $('artAbstract').value = plain.slice(0, 220);
   }
   updateLivePreview();
   showToast(`Berkas ${file.name} berhasil dimuat ke editor.`);
