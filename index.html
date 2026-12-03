@@ -38,7 +38,7 @@
         </button>
         <button type="button" class="sx-text-btn" id="btnThemeToggle" title="Ubah Kontras Layar">LIGHT/DARK</button>
         <button type="button" class="sx-btn sx-btn-primary" id="btnNewArticle">
-          <span>+ MISSION CONTROL</span>
+          <span>+ TULIS ARTIKEL</span>
         </button>
       </div>
     </div>
@@ -81,16 +81,16 @@
       </div>
     </section>
 
-    <!-- Indeks Arsip & Filter -->
+    <!-- Indeks Arsip & Daftar Artikel Bergaya Editorial Thumbnail -->
     <section class="sx-container sx-index-section">
       <div class="sx-index-bar">
         <div class="sx-index-title-group">
           <span class="sx-mono-tag" id="feedKicker">ARSIP PUBLIKASI // 2026</span>
-          <h2 class="sx-section-heading" id="feedHeading">LOG ARTIKEL TERBARU</h2>
+          <h2 class="sx-section-heading" id="feedHeading">ARTIKEL TERBARU</h2>
         </div>
 
         <div class="sx-index-controls">
-          <input type="text" id="searchInput" class="sx-input-inline" placeholder="FILTER JUDUL / TAG / PENULIS..." />
+          <input type="text" id="searchInput" class="sx-input-inline" placeholder="CARI JUDUL / TAG / PENULIS..." />
           <div class="sx-status-tabs">
             <button type="button" class="sx-tab active" data-status="published">TERBIT</button>
             <button type="button" class="sx-tab" data-status="draft">DRAF</button>
@@ -104,12 +104,12 @@
         <button type="button" class="sx-text-btn" id="btnClearTag">[HAPUS FILTER]</button>
       </div>
 
-      <div id="articlesGrid" class="sx-log-list"></div>
+      <div id="articlesGrid" class="sx-feed-list"></div>
 
       <div id="emptyState" class="sx-empty hidden">
         <span class="sx-mono-tag">STATUS // 0 RECORDS</span>
-        <h3>TIDAK ADA LOG ARTIKEL YANG COCOK</h3>
-        <p>Buat artikel baru langsung di Mission Control atau unggah naskah dokumen (.docx, .md, .txt).</p>
+        <h3>TIDAK ADA ARTIKEL YANG COCOK</h3>
+        <p>Buat artikel baru langsung di editor atau unggah naskah dokumen (.docx, .md, .txt).</p>
         <button type="button" class="sx-btn sx-btn-primary" id="btnEmptyCreate"><span>BUAT ARTIKEL BARU</span></button>
       </div>
     </section>
@@ -119,7 +119,7 @@
   <main id="viewReader" class="sx-main hidden">
     <div class="sx-reader-topbar">
       <div class="sx-container sx-reader-topbar-inner">
-        <button type="button" class="sx-text-btn" id="btnBackFromReader">&larr; KEMBALI KE INDEKS</button>
+        <button type="button" class="sx-text-btn" id="btnBackFromReader">&larr; KEMBALI KE DAFTAR ARTIKEL</button>
         <div class="sx-reader-tools">
           <button type="button" class="sx-text-btn" id="btnShareLink">SALIN TAUTAN</button>
           <span class="sx-div">/</span>
@@ -186,19 +186,19 @@
       </div>
 
       <section class="sx-container sx-related-section" id="relatedSection">
-        <span class="sx-mono-tag">LOG TERKAIT // ARSIP SEJENIS</span>
-        <div id="relatedGrid" class="sx-related-grid"></div>
+        <span class="sx-mono-tag">ARTIKEL TERKAIT</span>
+        <div id="relatedGrid" class="sx-feed-list"></div>
       </section>
     </article>
   </main>
 
-  <!-- VIEW 3: MISSION CONTROL EDITOR -->
+  <!-- VIEW 3: EDITOR ARTIKEL -->
   <main id="viewEditor" class="sx-editor-shell hidden">
     <div class="sx-editor-topbar">
       <div class="sx-editor-bar-left">
         <button type="button" class="sx-text-btn" id="btnCancelEditor">&larr; KELUAR</button>
         <span class="sx-div">/</span>
-        <span class="sx-mono-tag" id="editorStatusLabel">MISSION CONTROL // EDITOR</span>
+        <span class="sx-mono-tag" id="editorStatusLabel">EDITOR ARTIKEL</span>
       </div>
       <div class="sx-editor-bar-right">
         <input type="file" id="docFileInput" accept=".docx,.md,.markdown,.txt,.html,.htm" class="hidden" />
@@ -212,10 +212,26 @@
     <div class="sx-container sx-editor-workspace" id="editorWritePane">
       <div class="sx-dropzone" id="dropZone">
         <div class="sx-dropzone-text">
-          <span class="sx-mono-tag">INGESTI DOKUMEN OTOMATIS</span>
-          <p>Tarik &amp; lepas berkas <strong>.DOCX</strong>, <strong>.MD</strong>, <strong>.TXT</strong>, atau <strong>.HTML</strong> ke area ini untuk mengekstrak judul, subjudul, dan tabel secara langsung.</p>
+          <span class="sx-mono-tag">IMPOR NASKAH OTOMATIS</span>
+          <p>Tarik &amp; lepas berkas <strong>.DOCX</strong>, <strong>.MD</strong>, <strong>.TXT</strong>, atau <strong>.HTML</strong> untuk mengisi judul dan isi artikel secara otomatis.</p>
         </div>
         <button type="button" class="sx-btn sx-btn-outline" id="btnDropChoose"><span>PILIH FILE</span></button>
+      </div>
+
+      <!-- Thumbnail / Gambar Sampul Artikel -->
+      <div class="sx-thumb-picker">
+        <div class="sx-thumb-picker-preview">
+          <img id="editorThumbMini" src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=400&q=80" alt="Thumbnail Artikel" />
+        </div>
+        <div class="sx-thumb-picker-info">
+          <span class="sx-mono-tag">GAMBAR THUMBNAIL ARTIKEL (TAMPIL DI DAFTAR BERANDA)</span>
+          <p>Unggah foto sampul/thumbnail Anda atau pilih gambar bawaan.</p>
+          <div class="sx-cover-btns">
+            <input type="file" id="coverFileInput" accept="image/*" class="hidden" />
+            <button type="button" class="sx-text-btn" id="btnUploadCover">[UNGGAH THUMBNAIL]</button>
+            <button type="button" class="sx-text-btn" id="btnRandomCover">[GANTI GAMBAR OTOMATIS]</button>
+          </div>
+        </div>
       </div>
 
       <div class="sx-meta-form">
@@ -228,7 +244,7 @@
           <input type="text" id="inputAffiliation" value="Perpustakaan dan Sains Informasi, UIN Salatiga" />
         </div>
         <div class="sx-field">
-          <label for="inputCategory">RUBRIK / KATEGORI</label>
+          <label for="inputCategory">KATEGORI</label>
           <select id="inputCategory">
             <option value="RISET">RISET</option>
             <option value="TEKNOLOGI">TEKNOLOGI</option>
@@ -242,22 +258,8 @@
         </div>
       </div>
 
-      <div class="sx-cover-bar">
-        <span class="sx-mono-tag">VISUAL SAMPUL (OPSIONAL)</span>
-        <div class="sx-cover-btns">
-          <input type="file" id="coverFileInput" accept="image/*" class="hidden" />
-          <button type="button" class="sx-text-btn" id="btnUploadCover">[UNGGAH GAMBAR]</button>
-          <button type="button" class="sx-text-btn" id="btnRandomCover">[VISUAL AEROSPACE]</button>
-          <button type="button" class="sx-text-btn sx-danger hidden" id="btnRemoveCover">[HAPUS]</button>
-        </div>
-      </div>
-
-      <figure id="editorCoverPreview" class="sx-editor-cover hidden">
-        <img id="editorCoverImg" src="" alt="Pratinjau Sampul" />
-      </figure>
-
-      <textarea id="inputTitle" class="sx-title-input" rows="1" placeholder="JUDUL ARTIKEL UTAMA..."></textarea>
-      <textarea id="inputSubtitle" class="sx-subtitle-input" rows="1" placeholder="Ringkasan singkat atau abstrak pengantar artikel..."></textarea>
+      <textarea id="inputTitle" class="sx-title-input" rows="1" placeholder="Judul Artikel Utama..."></textarea>
+      <textarea id="inputSubtitle" class="sx-subtitle-input" rows="1" placeholder="Ringkasan singkat artikel (opsional)..."></textarea>
 
       <div class="sx-toolbar" role="toolbar">
         <button type="button" class="sx-tool" data-cmd="formatBlock" data-val="H2">H2</button>
@@ -278,12 +280,20 @@
     </div>
 
     <div id="editorPreviewPane" class="sx-container sx-preview-pane hidden">
-      <div class="sx-preview-banner">MODE PRATINJAU TELEMETRI — TAMPILAN AKHIR PUBLIKASI</div>
+      <div class="sx-preview-banner">PRATINJAU TAMPILAN DI DAFTAR BERANDA &amp; HALAMAN BACA</div>
+      <div class="sx-feed-item" style="margin-bottom:32px;cursor:default;">
+        <div class="sx-feed-thumb">
+          <img id="prevCardThumb" src="" alt="Thumbnail" />
+        </div>
+        <div class="sx-feed-body">
+          <div class="sx-feed-meta">
+            <span class="sx-feed-date" id="prevCardDate">2 Desember 2026</span>
+          </div>
+          <h3 class="sx-feed-title" id="prevCardTitle">Judul Artikel</h3>
+        </div>
+      </div>
       <h1 class="sx-article-title" id="prevTitle">Judul Artikel</h1>
       <p class="sx-article-subtitle" id="prevSubtitle"></p>
-      <figure id="prevCoverWrap" class="sx-article-cover hidden">
-        <img id="prevCoverImg" src="" alt="Sampul Pratinjau" />
-      </figure>
       <div id="prevContent" class="sx-prose"></div>
     </div>
   </main>
@@ -305,7 +315,7 @@
       <div class="sx-modal-grid">
         <div class="sx-field">
           <label for="ghOwner">USERNAME GITHUB</label>
-          <input type="text" id="ghOwner" placeholder="contoh: farchanrafi" />
+          <input type="text" id="ghOwner" placeholder="contoh: studenttry24-lgtm" />
         </div>
         <div class="sx-field">
           <label for="ghRepo">NAMA REPOSITORI</label>
@@ -316,8 +326,8 @@
           <input type="text" id="ghBranch" value="main" />
         </div>
         <div class="sx-field">
-          <label for="ghToken">PERSONAL ACCESS TOKEN (CLASSIC / FINE-GRAINED)</label>
-          <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx (izin Contents: Read & Write)" />
+          <label for="ghToken">PERSONAL ACCESS TOKEN (CLASSIC)</label>
+          <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx" />
         </div>
       </div>
       <div class="sx-modal-actions">

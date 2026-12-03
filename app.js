@@ -1,12 +1,13 @@
-const STORAGE_KEY = 'ruangtulis_spacex_v4';
+const STORAGE_KEY = 'ruangtulis_spacex_v5';
 const GH_CONFIG_KEY = 'ruangtulis_github_cfg_v1';
 const THEME_KEY = 'ruangtulis_spacex_theme';
 
-const AEROSPACE_COVERS = [
-  'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1400&q=80',
-  'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1400&q=80',
-  'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1400&q=80',
-  'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=1400&q=80'
+const DEFAULT_THUMBNAILS = [
+  'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=1200&q=80',
+  'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&w=1200&q=80'
 ];
 
 let articles = [];
@@ -16,7 +17,7 @@ let selectedTag = '';
 let searchQuery = '';
 let activeArticleId = null;
 let editingArticleId = null;
-let currentCoverData = '';
+let currentCoverData = DEFAULT_THUMBNAILS[0];
 let isPreviewMode = false;
 
 const mainHeader = document.getElementById('mainHeader');
@@ -48,10 +49,12 @@ function estimateReadTime(html) {
   return `${Math.max(1, Math.ceil(wordCount(html) / 200))} MNT`;
 }
 
-function formatDateUpper() {
-  return new Date()
-    .toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-    .toUpperCase();
+function formatReadableDate() {
+  return new Date().toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
 }
 
 function autoResizeTextarea(el) {
@@ -246,8 +249,38 @@ function switchView(name) {
   window.scrollTo({ top: 0 });
 }
 
+function renderFeedCards(list, containerEl) {
+  containerEl.innerHTML = list
+    .map((art, idx) => {
+      const thumb = art.cover || DEFAULT_THUMBNAILS[idx % DEFAULT_THUMBNAILS.length];
+      return `
+        <article class="sx-feed-item" data-id="${art.id}">
+          <div class="sx-feed-thumb">
+            <img src="${thumb}" alt="${art.title}" loading="lazy" />
+          </div>
+          <div class="sx-feed-body">
+            <div class="sx-feed-meta">
+              <span class="sx-feed-date">${art.date}</span>
+              <span class="sx-feed-cat">&bull; ${art.category}</span>
+              ${art.status === 'draft' ? '<span class="sx-draft-badge">DRAF</span>' : ''}
+            </div>
+            <h3 class="sx-feed-title">${art.title}</h3>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  containerEl.querySelectorAll('.sx-feed-item').forEach((card) => {
+    card.addEventListener('click', () => openReader(card.dataset.id));
+  });
+}
+
 function renderHome() {
   updateTelemetry();
+
+  const headingEl = document.getElementById('feedHeading');
+  headingEl.textContent = selectedCategory === 'SEMUA' ? 'ARTIKEL TERBARU' : selectedCategory;
 
   const filtered = articles.filter((art) => {
     const matchCat = selectedCategory === 'SEMUA' || art.category === selectedCategory;
@@ -279,10 +312,10 @@ function renderHome() {
   if (isDefaultHero) {
     const lead = filtered[0];
     featuredSection.innerHTML = `
-      <section class="sx-hero" style="background-image:url('${lead.cover || AEROSPACE_COVERS[0]}')">
+      <section class="sx-hero" style="background-image:url('${lead.cover || DEFAULT_THUMBNAILS[0]}')">
         <div class="sx-container">
           <div class="sx-hero-content">
-            <span class="sx-mono-tag sx-accent">LOG 01 // ${lead.category}</span>
+            <span class="sx-mono-tag sx-accent">ARTIKEL UTAMA // ${lead.category}</span>
             <h1 class="sx-hero-title">${lead.title}</h1>
             <p class="sx-hero-sub">${lead.subtitle || stripHtml(lead.content)}</p>
             <div class="sx-hero-meta">
@@ -292,7 +325,7 @@ function renderHome() {
               <span>//</span>
               <span>${estimateReadTime(lead.content)}</span>
             </div>
-            <button type="button" class="sx-btn" id="btnHeroRead"><span>BACA KAJIAN LENGKAP</span></button>
+            <button type="button" class="sx-btn" id="btnHeroRead"><span>BACA ARTIKEL LENGKAP</span></button>
           </div>
         </div>
       </section>
@@ -309,33 +342,7 @@ function renderHome() {
   }
 
   empty.classList.add('hidden');
-  grid.innerHTML = filtered
-    .map((art, idx) => {
-      const logNum = String(idx + 1).padStart(2, '0');
-      return `
-        <article class="sx-log-row" data-id="${art.id}">
-          <div class="sx-log-code">LOG ${logNum}</div>
-          <div class="sx-log-row-main">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span class="sx-mono-tag sx-accent">${art.category}</span>
-              ${art.status === 'draft' ? '<span class="sx-draft-badge">DRAF</span>' : ''}
-            </div>
-            <h3 class="sx-log-row-title">${art.title}</h3>
-            <p class="sx-log-row-excerpt">${art.subtitle || stripHtml(art.content)}</p>
-          </div>
-          <div class="sx-log-row-right">
-            <span>${art.author.toUpperCase()}</span>
-            <span>${art.date}</span>
-            <span>${estimateReadTime(art.content)}</span>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
-
-  grid.querySelectorAll('.sx-log-row').forEach((row) => {
-    row.addEventListener('click', () => openReader(row.dataset.id));
-  });
+  renderFeedCards(filtered, grid);
 }
 
 function openReader(idOrSlug) {
@@ -409,24 +416,16 @@ function openReader(idOrSlug) {
     });
   });
 
-  const related = articles.filter((a) => a.id !== art.id && a.status === 'published').slice(0, 2);
+  const related = articles.filter((a) => a.id !== art.id && a.status === 'published').slice(0, 3);
   const relGrid = document.getElementById('relatedGrid');
-  relGrid.innerHTML = related
-    .map(
-      (r) => `
-      <div class="sx-related-card" data-id="${r.id}">
-        <span class="sx-mono-tag sx-accent">${r.category} // ${r.date}</span>
-        <h4>${r.title}</h4>
-        <p class="sx-log-row-excerpt">${r.subtitle || stripHtml(r.content)}</p>
-      </div>
-    `
-    )
-    .join('');
-  relGrid.querySelectorAll('.sx-related-card').forEach((c) => {
-    c.addEventListener('click', () => openReader(c.dataset.id));
-  });
+  renderFeedCards(related, relGrid);
 
   switchView('reader');
+}
+
+function setEditorCover(url) {
+  currentCoverData = url || DEFAULT_THUMBNAILS[0];
+  document.getElementById('editorThumbMini').src = currentCoverData;
 }
 
 function openEditor(articleToEdit = null) {
@@ -446,27 +445,15 @@ function openEditor(articleToEdit = null) {
   document.getElementById('inputTags').value = articleToEdit ? (articleToEdit.tags || []).join(', ') : '';
   document.getElementById('richEditor').innerHTML = articleToEdit ? articleToEdit.content : '';
 
-  setEditorCover(articleToEdit ? articleToEdit.cover || '' : '');
+  const randomDefault = DEFAULT_THUMBNAILS[articles.length % DEFAULT_THUMBNAILS.length];
+  setEditorCover(articleToEdit ? articleToEdit.cover || randomDefault : randomDefault);
+
   updatePreviewMode();
   switchView('editor');
   requestAnimationFrame(() => {
     autoResizeTextarea(titleEl);
     autoResizeTextarea(subEl);
   });
-}
-
-function setEditorCover(url) {
-  currentCoverData = url;
-  const prev = document.getElementById('editorCoverPreview');
-  const btnRem = document.getElementById('btnRemoveCover');
-  if (url) {
-    document.getElementById('editorCoverImg').src = url;
-    prev.classList.remove('hidden');
-    btnRem.classList.remove('hidden');
-  } else {
-    prev.classList.add('hidden');
-    btnRem.classList.add('hidden');
-  }
 }
 
 function updatePreviewMode() {
@@ -479,19 +466,16 @@ function updatePreviewMode() {
     prevPane.classList.add('hidden');
     btnPrev.textContent = 'PRATINJAU';
   } else {
-    document.getElementById('prevTitle').textContent = document.getElementById('inputTitle').value.trim() || 'JUDUL ARTIKEL';
+    const titleVal = document.getElementById('inputTitle').value.trim() || 'Judul Artikel';
+    document.getElementById('prevCardThumb').src = currentCoverData;
+    document.getElementById('prevCardDate').textContent = formatReadableDate();
+    document.getElementById('prevCardTitle').textContent = titleVal;
+
+    document.getElementById('prevTitle').textContent = titleVal;
     document.getElementById('prevSubtitle').textContent = document.getElementById('inputSubtitle').value.trim();
     const prevContent = document.getElementById('prevContent');
     prevContent.innerHTML = document.getElementById('richEditor').innerHTML || '<p>Belum ada isi naskah.</p>';
     wrapTables(prevContent);
-
-    const prevCover = document.getElementById('prevCoverWrap');
-    if (currentCoverData) {
-      document.getElementById('prevCoverImg').src = currentCoverData;
-      prevCover.classList.remove('hidden');
-    } else {
-      prevCover.classList.add('hidden');
-    }
 
     writePane.classList.add('hidden');
     prevPane.classList.remove('hidden');
@@ -521,6 +505,8 @@ async function saveFromEditor(status) {
     return;
   }
 
+  const finalCover = currentCoverData || DEFAULT_THUMBNAILS[articles.length % DEFAULT_THUMBNAILS.length];
+
   if (editingArticleId) {
     const idx = articles.findIndex((a) => a.id === editingArticleId);
     if (idx !== -1) {
@@ -534,7 +520,7 @@ async function saveFromEditor(status) {
         category,
         tags,
         status,
-        cover: currentCoverData,
+        cover: finalCover,
         content
       };
     }
@@ -549,9 +535,9 @@ async function saveFromEditor(status) {
       category,
       tags,
       status,
-      date: formatDateUpper(),
+      date: formatReadableDate(),
       year: String(new Date().getFullYear()),
-      cover: currentCoverData,
+      cover: finalCover,
       content
     });
   }
@@ -564,7 +550,7 @@ async function saveFromEditor(status) {
   if (cfg.owner && cfg.repo && cfg.token) {
     await pushArticlesToGithub(true);
   } else {
-    showToast(status === 'published' ? 'ARTIKEL DITERBITKAN DI LOKAL.' : 'DRAF TERSIMPAN.');
+    showToast(status === 'published' ? 'ARTIKEL DITERBITKAN.' : 'DRAF TERSIMPAN.');
   }
 
   switchView('home');
@@ -666,13 +652,13 @@ function openCommandPalette() {
 function renderCommandItems(query) {
   const q = query.toLowerCase();
   const commands = [
-    { label: 'PERINTAH: BUKA MISSION CONTROL (TULIS / UNGGAH DOKUMEN)', tag: 'ACTION', run: () => openEditor() },
+    { label: 'PERINTAH: TULIS ARTIKEL BARU / IMPOR DOKUMEN', tag: 'ACTION', run: () => openEditor() },
     { label: 'PERINTAH: SINKRONISASI GITHUB & VERCEL', tag: 'GITHUB', run: () => openGithubModal() },
-    { label: 'PERINTAH: UBAH TEMA DARK / LIGHT TELEMETRY', tag: 'DISPLAY', run: () => toggleTheme() }
+    { label: 'PERINTAH: UBAH TEMA DARK / LIGHT', tag: 'DISPLAY', run: () => toggleTheme() }
   ];
 
   const artItems = articles.map((a) => ({
-    label: `LOG: ${a.title}`,
+    label: `ARTIKEL: ${a.title}`,
     tag: a.category,
     run: () => openReader(a.id)
   }));
@@ -873,7 +859,7 @@ async function init() {
       saveLocalArticles();
       const cfg = getGhConfig();
       if (cfg.owner && cfg.repo && cfg.token) await pushArticlesToGithub(true);
-      showToast('LOG ARTIKEL DIHAPUS.');
+      showToast('ARTIKEL DIHAPUS.');
       switchView('home');
     }
   });
@@ -910,9 +896,9 @@ async function init() {
     r.readAsDataURL(f);
   });
   document.getElementById('btnRandomCover').addEventListener('click', () => {
-    setEditorCover(AEROSPACE_COVERS[Math.floor(Math.random() * AEROSPACE_COVERS.length)]);
+    const nextIdx = (DEFAULT_THUMBNAILS.indexOf(currentCoverData) + 1) % DEFAULT_THUMBNAILS.length;
+    setEditorCover(DEFAULT_THUMBNAILS[nextIdx]);
   });
-  document.getElementById('btnRemoveCover').addEventListener('click', () => setEditorCover(''));
 
   const docInput = document.getElementById('docFileInput');
   const dropZone = document.getElementById('dropZone');
